@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Task & Project" />
+  <title>Project & Task Hub</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --ok: #16a34a;
+      --ok-soft: #f0fdf4;
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-2: #1e293b;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #3b82f6;
+        --accent-soft: rgba(59, 130, 246, 0.16);
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.15);
+        --warn: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.15);
+        --ok: #4ade80;
+        --ok-soft: rgba(74, 222, 128, 0.15);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 48px;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .user-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, input, textarea, button {
+      font: inherit;
+      color: var(--text);
+    }
+
+    select, input, textarea {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      outline: none;
+    }
+
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 720px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .val { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    .kpi.danger .val { color: var(--danger); }
+    .kpi.warn .val { color: var(--warn); }
+    .kpi.accent .val { color: var(--accent); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .proj-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .proj-item:last-child { border-bottom: none; }
+
+    .proj-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .bar-bg {
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--ok);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field.full { grid-column: 1 / -1; }
+
+    .repeat-box {
+      background: var(--accent-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+      display: none;
+    }
+    .repeat-box.active { display: block; }
+
+    .task-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .task-item {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .task-item.subtask {
+      margin-left: 20px;
+      background: var(--surface-2);
+    }
+
+    .task-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+    }
+    .badge.Urgent, .badge.High { background: var(--danger-soft); color: var(--danger); }
+    .badge.Completed { background: var(--ok-soft); color: var(--ok); }
+    .badge.In\ Progress { background: var(--warn-soft); color: var(--warn); }
+
+    .meta { font-size: 12px; color: var(--muted); }
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: none;
+      z-index: 99;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <h1>Project & Task Hub</h1>
+        <div class="sub" id="syncStatus">Đang kết nối Google Sheets...</div>
+      </div>
+      <div class="user-controls">
+        <label for="userSelect" class="meta">User:</label>
+        <select id="userSelect"></select>
+        <button id="refreshBtn" type="button">Làm mới</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi warn">
+        <div class="label">Pending Priority</div>
+        <div class="val" id="kpiPendingPriority">0</div>
+      </div>
+      <div class="kpi accent">
+        <div class="label">Hôm nay (Today)</div>
+        <div class="val" id="kpiToday">0</div>
+      </div>
+      <div class="kpi danger">
+        <div class="label">Overdue</div>
+        <div class="val" id="kpiOverdue">0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Future Task</div>
+        <div class="val" id="kpiFuture">0</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>% Hoàn thành theo Project</h2>
+        <div id="projectProgressList"><div class="meta">Chưa có dữ liệu project.</div></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0" />
+        <h2>Tạo Project nhanh</h2>
+        <form id="projectForm" class="form-grid">
+          <div class="field">
+            <label>Project name *</label>
+            <input type="text" id="projNameInput" required placeholder="VD: Launch App" />
+          </div>
+          <div class="field">
+            <label>Project owner</label>
+            <select id="projOwnerSelect"></select>
+          </div>
+          <div class="field full">
+            <label>Task khởi tạo (tuỳ chọn)</label>
+            <input type="text" id="projInitTaskInput" placeholder="Mặc định: Khởi tạo project..." />
+          </div>
+          <div class="field full">
+            <button type="submit" class="primary">Tạo Project & Đồng bộ Sheet</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>New Task / Subtask</h2>
+        <form id="taskForm" class="form-grid">
+          <div class="field">
+            <label>Project name</label>
+            <input type="text" id="taskProjectInput" list="projectDatalist" placeholder="Chọn hoặc nhập project" />
+            <datalist id="projectDatalist"></datalist>
+          </div>
+          <div class="field">
+            <label>Project owner</label>
+            <select id="taskOwnerSelect"></select>
+          </div>
+          <div class="field">
+            <label>Task name *</label>
+            <input type="text" id="taskNameInput" required placeholder="Tên công việc" />
+          </div>
+          <div class="field">
+            <label>Subtask name (optional)</label>
+            <input type="text" id="subtaskNameInput" placeholder="Tên công việc con nếu có" />
+          </div>
+          <div class="field">
+            <label>Parent Task ID (nếu là subtask)</label>
+            <input type="text" id="parentTaskIdInput" placeholder="VD: TSK-002" />
+          </div>
+          <div class="field">
+            <label>Assignee name</label>
+            <select id="assigneeSelect"></select>
+          </div>
+          <div class="field">
+            <label>Priority</label>
+            <select id="prioritySelect"></select>
+          </div>
+          <div class="field">
+            <label>Status</label>
+            <select id="statusSelect"></select>
+          </div>
+          <div class="field full">
+            <label>Deadline (chọn ngày & giờ để hiện menu Repeat)</label>
+            <input type="datetime-local" id="deadlineInput" />
+          </div>
+
+          <div class="field full">
+            <div id="repeatBox" class="repeat-box">
+              <div class="form-grid">
+                <div class="field">
+                  <label>Repeat Mode</label>
+                  <select id="repeatModeSelect"></select>
+                </div>
+                <div class="field" id="customRepeatFields" style="display:none;">
+                  <label>Custom Interval & Unit</label>
+                  <div style="display:flex;gap:6px;">
+                    <input type="number" id="repeatIntervalInput" min="1" value="1" style="width:80px;" />
+                    <select id="repeatUnitSelect" style="flex:1;"></select>
+                  </div>
+                </div>
+              </div>
+              <div class="meta" style="margin-top:6px;">Khi đánh dấu Completed, hệ thống tự tạo task mới tính từ Complete date.</div>
+            </div>
+          </div>
+
+          <div class="field full">
+            <label>Remark</label>
+            <input type="text" id="remarkInput" placeholder="Ghi chú thêm" />
+          </div>
+
+          <div class="field full">
+            <button type="submit" class="primary">Lưu Task lên Google Sheets</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+        <h2 style="margin:0;">Danh sách Task & Subtask được phân quyền</h2>
+        <select id="filterProjectSelect">
+          <option value="">Tất cả Project</option>
+        </select>
+      </div>
+      <div id="taskList" class="task-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxgtuG8COgGwIii0stwQBfV0H8nTdnOyYy78HUbk1zUtBSTjbtpPM6v7GhOnvkWRk8-/exec';
+
+    let appData = {
+      users: [],
+      refs: {
+        repeatModes: ['Never', 'Hourly', 'Daily', 'Monthly', 'Yearly', 'Custom'],
+        repeatUnits: ['Hour', 'Day', 'Month', 'Year'],
+        priorities: ['Urgent', 'High', 'Medium', 'Low'],
+        statuses: ['Not Started', 'In Progress', 'Completed', 'On Hold']
+      },
+      currentEmail: '',
+      state: null
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = el('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function toDdMmYyyyHhMm(dtLocalStr) {
+      if (!dtLocalStr) return '';
+      const [datePart, timePart] = dtLocalStr.split('T');
+      if (!datePart) return '';
+      const [y, m, d] = datePart.split('-');
+      const hm = (timePart || '09:00').slice(0, 5);
+      return `${d}/${m}/${y} ${hm}`;
+    }
+
+    async function apiGet(paramsObj) {
+      const qs = new URLSearchParams(paramsObj).toString();
+      const res = await fetch(`${API_URL}?${qs}`);
+      return res.json();
+    }
+
+    async function apiPost(payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    function populateSelect(selectEl, items, valueKey, labelKey, defaultVal) {
+      selectEl.innerHTML = '';
+      items.forEach(item => {
+        const opt = document.createElement('option');
+        if (typeof item === 'string') {
+          opt.value = item;
+          opt.textContent = item;
+        } else {
+          opt.value = item[valueKey];
+          opt.textContent = item[labelKey];
+        }
+        selectEl.appendChild(opt);
+      });
+      if (defaultVal) selectEl.value = defaultVal;
+    }
+
+    function initSelectors() {
+      const savedEmail = localStorage.getItem('pms_user_email') || (appData.users[2] && appData.users[2].email) || (appData.users[0] && appData.users[0].email) || '';
+      appData.currentEmail = savedEmail;
+
+      populateSelect(el('userSelect'), appData.users, 'email', 'name', savedEmail);
+      populateSelect(el('projOwnerSelect'), appData.users, 'name', 'name', 'Phượng');
+      populateSelect(el('taskOwnerSelect'), appData.users, 'name', 'name', 'Phượng');
+      populateSelect(el('assigneeSelect'), appData.users, 'name', 'name', 'Phượng Võ');
+
+      populateSelect(el('prioritySelect'), appData.refs.priorities, null, null, 'Medium');
+      populateSelect(el('statusSelect'), appData.refs.statuses, null, null, 'Not Started');
+      populateSelect(el('repeatModeSelect'), appData.refs.repeatModes, null, null, 'Never');
+      populateSelect(el('repeatUnitSelect'), appData.refs.repeatUnits, null, null, 'Day');
+    }
+
+    function renderWorkspace() {
+      const st = appData.state;
+      if (!st) return;
+
+      const dash = st.dashboard || {};
+      el('kpiPendingPriority').textContent = dash.pendingPriority ?? 0;
+      el('kpiToday').textContent = dash.today ?? 0;
+      el('kpiOverdue').textContent = dash.overdue ?? 0;
+      el('kpiFuture').textContent = dash.future ?? 0;
+
+      const projects = dash.projects || [];
+      const projContainer = el('projectProgressList');
+      const datalist = el('projectDatalist');
+      const filterProj = el('filterProjectSelect');
+      const currentFilterVal = filterProj.value;
+
+      datalist.innerHTML = '';
+      filterProj.innerHTML = '<option value="">Tất cả Project</option>';
+
+      if (projects.length === 0) {
+        projContainer.innerHTML = '<div class="meta">Chưa có project nào thuộc quyền xem.</div>';
+      } else {
+        projContainer.innerHTML = projects.map(p => `
+          <div class="proj-item">
+            <div class="proj-head">
+              <span>${p.projectName} <span class="meta">(${p.projectOwner || 'Owner'})</span></span>
+              <span>${p.completionPct}% (${p.completed}/${p.total})</span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${p.completionPct}%"></div></div>
+          </div>
+        `).join('');
+
+        projects.forEach(p => {
+          const opt1 = document.createElement('option');
+          opt1.value = p.projectName;
+          datalist.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = p.projectName;
+          opt2.textContent = p.projectName;
+          filterProj.appendChild(opt2);
+        });
+        filterProj.value = currentFilterVal;
+      }
+
+      renderTaskList();
+      el('syncStatus').textContent = `Đã đồng bộ • ${st.user.name || st.user.email} (${dash.generatedAt || ''})`;
+    }
+
+    function renderTaskList() {
+      const st = appData.state;
+      const listEl = el('taskList');
+      const selectedProj = el('filterProjectSelect').value;
+      const tasks = (st && st.tasks) ? st.tasks.filter(t => !selectedProj || t.projectName === selectedProj) : [];
+
+      if (tasks.length === 0) {
+        listEl.innerHTML = '<div class="meta">Không có task nào trong phạm vi hiển thị.</div>';
+        return;
+      }
+
+      listEl.innerHTML = tasks.map(t => {
+        const isSub = Boolean(t.parentTaskId);
+        const title = t.subtaskName ? `${t.taskName} → ${t.subtaskName}` : t.taskName;
+        const canComplete = t.status !== 'Completed';
+        return `
+          <div class="task-item ${isSub ? 'subtask' : ''}">
+            <div class="task-top">
+              <div>
+                <strong>${t.taskId || ''}</strong> • <span>${title}</span>
+                ${isSub ? `<span class="badge">Subtask of ${t.parentTaskId}</span>` : ''}
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="badge ${t.priority}">${t.priority}</span>
+                <span class="badge ${t.status}">${t.status}</span>
+                ${canComplete ? `<button type="button" onclick="markCompleted('${t.taskId}')">Hoàn thành</button>` : ''}
+              </div>
+            </div>
+            <div class="meta">
+              Project: <strong>${t.projectName || '—'}</strong> (Owner: ${t.projectOwner || '—'}) •
+              Assignee: <strong>${t.assigneeName || '—'}</strong> •
+              Deadline: <strong>${t.deadline || '—'}</strong>
+              ${t.repeatMode && t.repeatMode !== 'Never' ? ` • Repeat: ${t.repeatMode} ${t.repeatInterval || ''} ${t.repeatUnit || ''}` : ''}
+              ${t.nextDeadline ? ` • Next: ${t.nextDeadline}` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.markCompleted = async function(taskId) {
+      if (!taskId) return;
+      el('syncStatus').textContent = 'Đang cập nhật Completed & tính chu kỳ lặp...';
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      const res = await apiPost({
+        action: 'updateTask',
+        actorEmail: appData.currentEmail,
+        taskId: taskId,
+        patch: {
+          status: 'Completed',
+          completeDate: completeStr
+        }
+      });
+
+      if (res.ok) {
+        appData.state = res.state;
+        renderWorkspace();
+        showToast(res.result && res.result.spawnedRecurringTaskId
+          ? `Đã hoàn thành & tạo task lặp mới: ${res.result.spawnedRecurringTaskId}`
+          : 'Đã cập nhật Completed lên Sheet');
+      } else {
+        showToast('Lỗi: ' + (res.error || 'Không thể cập nhật'));
+      }
+    };
+
+    function syncRepeatMenuVisibility() {
+      const hasDeadline = Boolean(el('deadlineInput').value);
+      const box = el('repeatBox');
+      if (hasDeadline) {
+        box.classList.add('active');
+      } else {
+        box.classList.remove('active');
+        el('repeatModeSelect').value = 'Never';
+      }
+      el('customRepeatFields').style.display = el('repeatModeSelect').value === 'Custom' ? 'block' : 'none';
+    }
+
+    el('deadlineInput').addEventListener('change', syncRepeatMenuVisibility);
+    el('repeatModeSelect').addEventListener('change', syncRepeatMenuVisibility);
+    el('filterProjectSelect').addEventListener('change', renderTaskList);
+
+    el('userSelect').addEventListener('change', async (e) => {
+      appData.currentEmail = e.target.value;
+      localStorage.setItem('pms_user_email', appData.currentEmail);
+      el('syncStatus').textContent = 'Đang tải dữ liệu theo quyền user...';
+      const res = await apiGet({ action: 'state', email: appData.currentEmail });
+      if (res.ok) {
+        appData.state = res.state;
+        renderWorkspace();
+      }
+    });
+
+    el('refreshBtn').addEventListener('click', async () => {
+      const res = await apiGet({ action: 'state', email: appData.currentEmail });
+      if (res.ok) {
+        appData.state = res.state;
+        renderWorkspace();
+        showToast('Đã làm mới từ Google Sheets');
+      }
+    });
+
+    el('projectForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const projectName = el('projNameInput').value.trim();
+      if (!projectName) return;
+      const res = await apiPost({
+        action: 'createProject',
+        actorEmail: appData.currentEmail,
+        project: {
+          projectName,
+          projectOwner: el('projOwnerSelect').value,
+          initialTaskName: el('projInitTaskInput').value.trim()
+        }
+      });
+      if (res.ok) {
+        appData.state = res.state;
+        renderWorkspace();
+        el('projectForm').reset();
+        showToast('Đã tạo Project & cập nhật Sheet');
+      } else {
+        showToast('Lỗi: ' + (res.error || ''));
+      }
+    });
+
+    el('taskForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const deadlineFormatted = toDdMmYyyyHhMm(el('deadlineInput').value);
+      const repeatMode = deadlineFormatted ? el('repeatModeSelect').value : 'Never';
+
+      const res = await apiPost({
+        action: 'createTask',
+        actorEmail: appData.currentEmail,
+        task: {
+          projectName: el('taskProjectInput').value.trim(),
+          projectOwner: el('taskOwnerSelect').value,
+          taskName: el('taskNameInput').value.trim(),
+          subtaskName: el('subtaskNameInput').value.trim(),
+          parentTaskId: el('parentTaskIdInput').value.trim(),
+          assigneeName: el('assigneeSelect').value,
+          assignedBy: appData.currentEmail,
+          priority: el('prioritySelect').value,
+          status: el('statusSelect').value,
+          deadline: deadlineFormatted,
+          repeatMode: repeatMode,
+          repeatInterval: Number(el('repeatIntervalInput').value) || 1,
+          repeatUnit: el('repeatUnitSelect').value,
+          remark: el('remarkInput').value.trim()
+        }
+      });
+
+      if (res.ok) {
+        appData.state = res.state;
+        renderWorkspace();
+        el('taskForm').reset();
+        syncRepeatMenuVisibility();
+        showToast(`Đã lưu ${res.result.taskId} lên Google Sheets`);
+      } else {
+        showToast('Lỗi: ' + (res.error || ''));
+      }
+    });
+
+    (async function bootstrap() {
+      const savedEmail = localStorage.getItem('pms_user_email') || '';
+      const res = await apiGet({ action: 'bootstrap', email: savedEmail });
+      if (!res.ok) {
+        el('syncStatus').textContent = 'Lỗi kết nối API: ' + (res.error || '');
+        return;
+      }
+      appData.users = res.users || [];
+      if (res.refs) {
+        appData.refs = { ...appData.refs, ...res.refs };
+      }
+      initSelectors();
+
+      if (!res.state && appData.currentEmail) {
+        const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+        if (stRes.ok) appData.state = stRes.state;
+      } else {
+        appData.state = res.state;
+      }
+      renderWorkspace();
+    })();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
