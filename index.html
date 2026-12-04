@@ -214,6 +214,11 @@
       color: #fff;
     }
 
+    button:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
     button.sm {
       padding: 4px 8px;
       font-size: 11px;
@@ -256,15 +261,21 @@
     .kpi.warn .val { color: var(--warn); }
     .kpi.accent .val { color: var(--accent); }
 
-    .grid-2 {
+    .action-launchers {
       display: grid;
-      grid-template-columns: 1fr 1.25fr;
-      gap: 14px;
-      margin-bottom: 14px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
     }
 
-    @media (max-width: 860px) {
-      .grid-2 { grid-template-columns: 1fr; }
+    .launcher-btn {
+      padding: 11px 14px;
+      font-size: 14px;
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
 
     .card {
@@ -273,6 +284,13 @@
       border-radius: var(--radius);
       padding: 14px;
       margin-bottom: 14px;
+    }
+
+    .collapsible-panel {
+      display: none;
+    }
+    .collapsible-panel.open {
+      display: block;
     }
 
     .card-header-row {
@@ -353,9 +371,49 @@
       .form-grid { grid-template-columns: 1fr; }
     }
 
-    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field { display: flex; flex-direction: column; gap: 4px; position: relative; }
     .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
     .field.full { grid-column: 1 / -1; }
+
+    .multi-select-trigger {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 13px;
+      text-align: left;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+    }
+
+    .multi-select-dropdown {
+      display: none;
+      margin-top: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px 8px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .multi-select-dropdown.open { display: block; }
+
+    .multi-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 2px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .multi-option input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+    }
 
     .subtask-row {
       display: flex;
@@ -497,6 +555,116 @@
       <div class="kpi-grid" id="dashboardKpiGrid"></div>
     </div>
 
+    <div class="action-launchers">
+      <button id="toggleCreateProjectBtn" type="button" class="primary launcher-btn">+ Create Project</button>
+      <button id="toggleCreateTaskBtn" type="button" class="primary launcher-btn">+ New Task</button>
+    </div>
+
+    <div id="projectFormCard" class="card collapsible-panel">
+      <div class="card-header-row">
+        <h2>Create Project</h2>
+        <button id="closeProjectFormBtn" type="button" class="sm">✕</button>
+      </div>
+      <form id="projectForm" class="form-grid">
+        <div class="field">
+          <label>Project name *</label>
+          <input type="text" id="projNameInput" required placeholder="e.g. Launch App" />
+        </div>
+        <div class="field">
+          <label>Project owner</label>
+          <button type="button" id="projOwnerTrigger" class="multi-select-trigger">
+            <span id="projOwnerLabel">Select owner(s)</span>
+            <span>▾</span>
+          </button>
+          <div id="projOwnerDropdown" class="multi-select-dropdown"></div>
+        </div>
+        <div class="field">
+          <label>Deadline</label>
+          <input type="datetime-local" id="projDeadlineInput" />
+        </div>
+        <div class="field">
+          <label>Initial task (optional)</label>
+          <input type="text" id="projInitTaskInput" placeholder="Default: Project kickoff..." />
+        </div>
+        <div class="field full">
+          <button type="submit" id="projSubmitBtn" class="primary">Create Project & Sync Sheet</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="taskFormCard" class="card collapsible-panel">
+      <div class="card-header-row">
+        <h2>New Task</h2>
+        <button id="closeTaskFormBtn" type="button" class="sm">✕</button>
+      </div>
+      <form id="taskForm" class="form-grid">
+        <div class="field">
+          <label>Project name</label>
+          <select id="taskProjectSelect"></select>
+          <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
+        </div>
+        <div class="field">
+          <label>Assignee name</label>
+          <select id="assigneeSelect"></select>
+        </div>
+        <div class="field full">
+          <label>Task name *</label>
+          <input type="text" id="taskNameInput" required placeholder="Task title" />
+        </div>
+        <div class="field full">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label>Subtask (optional)</label>
+            <button id="addSubtaskBtn" type="button" class="sm">+ Subtask</button>
+          </div>
+          <div id="subtaskInputsContainer">
+            <div class="subtask-row">
+              <input type="text" class="subtask-input" placeholder="Subtask title" />
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Priority</label>
+          <select id="prioritySelect"></select>
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select id="statusSelect"></select>
+        </div>
+        <div class="field full">
+          <label>Deadline (select date & time to show Repeat options)</label>
+          <input type="datetime-local" id="deadlineInput" />
+        </div>
+
+        <div class="field full">
+          <div id="repeatBox" class="repeat-box">
+            <div class="form-grid">
+              <div class="field">
+                <label>Repeat Mode</label>
+                <select id="repeatModeSelect"></select>
+              </div>
+              <div class="field" id="customRepeatFields" style="display:none;">
+                <label>Custom Interval & Unit</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="number" id="repeatIntervalInput" min="1" value="1" style="width:84px;" />
+                  <select id="repeatUnitSelect" style="flex:1;"></select>
+                </div>
+              </div>
+            </div>
+            <div class="meta" style="margin-top:6px;">When marked Completed, a new task is created from Complete date.</div>
+          </div>
+        </div>
+
+        <div class="field full">
+          <label>Remark</label>
+          <input type="text" id="remarkInput" placeholder="Additional notes" />
+        </div>
+
+        <div class="field full">
+          <button type="submit" id="taskSubmitBtn" class="primary">Save Task to Google Sheets</button>
+        </div>
+      </form>
+    </div>
+
     <div id="projectSection" class="card">
       <div class="card-header-row">
         <h2>Project Completion (%) <span class="meta" style="font-weight:400;">• Click project to edit</span></h2>
@@ -510,103 +678,6 @@
         </div>
       </div>
       <div id="projectProgressList"><div class="meta">No project data available.</div></div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>Quick Create Project</h2>
-        <form id="projectForm" class="form-grid">
-          <div class="field">
-            <label>Project name *</label>
-            <input type="text" id="projNameInput" required placeholder="e.g. Launch App" />
-          </div>
-          <div class="field">
-            <label>Project owner</label>
-            <select id="projOwnerSelect"></select>
-          </div>
-          <div class="field">
-            <label>Deadline</label>
-            <input type="datetime-local" id="projDeadlineInput" />
-          </div>
-          <div class="field">
-            <label>Initial task (optional)</label>
-            <input type="text" id="projInitTaskInput" placeholder="Default: Project kickoff..." />
-          </div>
-          <div class="field full">
-            <button type="submit" class="primary">Create Project & Sync Sheet</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card">
-        <h2>New Task</h2>
-        <form id="taskForm" class="form-grid">
-          <div class="field">
-            <label>Project name</label>
-            <select id="taskProjectSelect"></select>
-            <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
-          </div>
-          <div class="field">
-            <label>Assignee name</label>
-            <select id="assigneeSelect"></select>
-          </div>
-          <div class="field full">
-            <label>Task name *</label>
-            <input type="text" id="taskNameInput" required placeholder="Task title" />
-          </div>
-          <div class="field full">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <label>Subtask (optional)</label>
-              <button id="addSubtaskBtn" type="button" class="sm">+ Add Subtask</button>
-            </div>
-            <div id="subtaskInputsContainer">
-              <div class="subtask-row">
-                <input type="text" class="subtask-input" placeholder="Subtask title" />
-              </div>
-            </div>
-          </div>
-          <div class="field">
-            <label>Priority</label>
-            <select id="prioritySelect"></select>
-          </div>
-          <div class="field">
-            <label>Status</label>
-            <select id="statusSelect"></select>
-          </div>
-          <div class="field full">
-            <label>Deadline (select date & time to show Repeat options)</label>
-            <input type="datetime-local" id="deadlineInput" />
-          </div>
-
-          <div class="field full">
-            <div id="repeatBox" class="repeat-box">
-              <div class="form-grid">
-                <div class="field">
-                  <label>Repeat Mode</label>
-                  <select id="repeatModeSelect"></select>
-                </div>
-                <div class="field" id="customRepeatFields" style="display:none;">
-                  <label>Custom Interval & Unit</label>
-                  <div style="display:flex;gap:6px;">
-                    <input type="number" id="repeatIntervalInput" min="1" value="1" style="width:84px;" />
-                    <select id="repeatUnitSelect" style="flex:1;"></select>
-                  </div>
-                </div>
-              </div>
-              <div class="meta" style="margin-top:6px;">When marked Completed, a new task is created from Complete date.</div>
-            </div>
-          </div>
-
-          <div class="field full">
-            <label>Remark</label>
-            <input type="text" id="remarkInput" placeholder="Additional notes" />
-          </div>
-
-          <div class="field full">
-            <button type="submit" class="primary">Save Task to Google Sheets</button>
-          </div>
-        </form>
-      </div>
     </div>
 
     <div id="taskSection" class="card">
@@ -645,15 +716,22 @@
         </div>
         <div class="field" id="editOwnerField">
           <label>Project owner</label>
-          <select id="editOwnerSelect"></select>
+          <button type="button" id="editOwnerTrigger" class="multi-select-trigger">
+            <span id="editOwnerLabel">Select owner(s)</span>
+            <span>▾</span>
+          </button>
+          <div id="editOwnerDropdown" class="multi-select-dropdown"></div>
         </div>
         <div class="field" id="editTaskNameField">
           <label>Task name</label>
           <input type="text" id="editTaskNameInput" />
         </div>
-        <div class="field" id="editSubtaskField">
-          <label>Subtask</label>
-          <input type="text" id="editSubtaskInput" />
+        <div class="field full" id="editSubtaskField">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label>Subtask</label>
+            <button id="editAddSubtaskBtn" type="button" class="sm">+ Subtask</button>
+          </div>
+          <div id="editSubtaskInputsContainer"></div>
         </div>
         <div class="field" id="editAssigneeField">
           <label>Assignee name</label>
@@ -677,7 +755,7 @@
         </div>
         <div class="field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
           <button id="cancelEditBtn" type="button">Cancel</button>
-          <button type="submit" class="primary">Save Changes</button>
+          <button type="submit" id="editSaveBtn" class="primary">Save Changes</button>
         </div>
       </form>
     </div>
@@ -698,6 +776,8 @@
       },
       currentEmail: '',
       activeTab: 'project',
+      selectedProjOwners: [],
+      selectedEditOwners: [],
       state: null
     };
 
@@ -710,8 +790,23 @@
       setTimeout(() => t.classList.remove('show'), 3000);
     }
 
+    function setBusyStatus(isBusy, label) {
+      if (isBusy) {
+        el('syncStatus').textContent = label || 'Saving...';
+      } else if (appData.state && appData.state.dashboard) {
+        el('syncStatus').textContent = `Synced • ${appData.state.dashboard.generatedAt || ''}`;
+      }
+    }
+
     function normalizeKey(str) {
       return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function matchOptionCaseInsensitive(items, targetVal) {
+      if (!targetVal) return '';
+      const t = String(targetVal).trim().toLowerCase();
+      const found = (items || []).find(item => String(item).trim().toLowerCase() === t);
+      return found || '';
     }
 
     function toDdMmYyyyHhMm(dtLocalStr) {
@@ -764,16 +859,53 @@
         opt.textContent = item;
         selectEl.appendChild(opt);
       });
-      if (defaultVal !== undefined && defaultVal !== null && items.includes(defaultVal)) {
-        selectEl.value = defaultVal;
+      const matched = matchOptionCaseInsensitive(items, defaultVal);
+      if (matched) {
+        selectEl.value = matched;
+      } else if (!includeEmptyLabel && items.length > 0) {
+        selectEl.value = items[0];
       }
     }
 
     function getLoggedInMemberName() {
       const members = (appData.state && appData.state.members) || [];
       const userObj = (appData.state && appData.state.user) || {};
-      const matched = members.find(m => m.email && m.email.toLowerCase() === appData.currentEmail.toLowerCase());
+      const emailToMatch = (appData.currentEmail || userObj.email || '').trim().toLowerCase();
+      const matched = members.find(m => m.email && m.email.trim().toLowerCase() === emailToMatch);
       return (matched && matched.name) || userObj.name || '';
+    }
+
+    function renderMultiOwnerDropdown(dropdownEl, labelEl, selectedArr, onChangeCallback) {
+      const members = (appData.state && appData.state.members) || [];
+      const names = members.map(m => m.name).filter(Boolean);
+      dropdownEl.innerHTML = '';
+
+      names.forEach(name => {
+        const checked = selectedArr.some(s => s.toLowerCase() === name.toLowerCase());
+        const row = document.createElement('label');
+        row.className = 'multi-option';
+        row.innerHTML = `
+          <input type="checkbox" value="${name}" ${checked ? 'checked' : ''} />
+          <span>${name}</span>
+        `;
+        const cb = row.querySelector('input[type="checkbox"]');
+        cb.addEventListener('change', () => {
+          const updated = Array.from(dropdownEl.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
+          onChangeCallback(updated);
+          updateMultiOwnerLabel(labelEl, updated);
+        });
+        dropdownEl.appendChild(row);
+      });
+
+      updateMultiOwnerLabel(labelEl, selectedArr);
+    }
+
+    function updateMultiOwnerLabel(labelEl, selectedArr) {
+      if (!selectedArr || selectedArr.length === 0) {
+        labelEl.textContent = 'Select owner(s)';
+      } else {
+        labelEl.textContent = selectedArr.join(', ');
+      }
     }
 
     function populateMemberSelects() {
@@ -781,9 +913,18 @@
       const names = members.map(m => m.name).filter(Boolean);
       const defaultOwnerName = getLoggedInMemberName() || names[0] || '';
 
-      populateSelect(el('projOwnerSelect'), names, defaultOwnerName);
+      if (appData.selectedProjOwners.length === 0 && defaultOwnerName) {
+        appData.selectedProjOwners = [defaultOwnerName];
+      }
+
+      renderMultiOwnerDropdown(
+        el('projOwnerDropdown'),
+        el('projOwnerLabel'),
+        appData.selectedProjOwners,
+        (nextList) => { appData.selectedProjOwners = nextList; }
+      );
+
       populateSelect(el('assigneeSelect'), names, defaultOwnerName || names[0] || '');
-      populateSelect(el('editOwnerSelect'), names, defaultOwnerName);
       populateSelect(el('editAssigneeSelect'), names, defaultOwnerName || names[0] || '');
     }
 
@@ -824,12 +965,13 @@
     }
 
     function initSelectors() {
-      populateSelect(el('prioritySelect'), appData.refs.priorities, 'Medium');
+      const defaultPriority = matchOptionCaseInsensitive(appData.refs.priorities, 'Medium') || appData.refs.priorities[0] || 'Medium';
+      populateSelect(el('prioritySelect'), appData.refs.priorities, defaultPriority);
       populateSelect(el('statusSelect'), appData.refs.statuses, 'Not Started');
       populateSelect(el('repeatModeSelect'), appData.refs.repeatModes, 'Never');
       populateSelect(el('repeatUnitSelect'), appData.refs.repeatUnits, 'Day');
 
-      populateSelect(el('editPrioritySelect'), appData.refs.priorities, 'Medium');
+      populateSelect(el('editPrioritySelect'), appData.refs.priorities, defaultPriority);
       populateSelect(el('editStatusSelect'), appData.refs.statuses, 'Not Started');
 
       populateSelect(el('filterProjectPriority'), appData.refs.priorities, '', 'All Priorities');
@@ -976,7 +1118,7 @@
       }
 
       renderTaskList();
-      el('syncStatus').textContent = `Synced • ${dash.generatedAt || ''}`;
+      setBusyStatus(false);
     }
 
     function renderTaskList() {
@@ -1006,13 +1148,13 @@
           <div class="task-item ${isSub ? 'subtask' : ''}" onclick="openEditTaskModal('${t.taskId}')">
             <div class="task-top">
               <div>
-                <strong>${t.taskId || ''}</strong> • <span>${title}</span>
+                <span>${title}</span>
                 ${isSub ? `<span class="badge">Subtask</span>` : ''}
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;" onclick="event.stopPropagation()">
                 <span class="badge ${t.priority}">${t.priority}</span>
                 <span class="badge ${t.status}">${t.status}</span>
-                ${canComplete ? `<button type="button" class="sm" onclick="markCompleted('${t.taskId}')">Complete</button>` : ''}
+                ${canComplete ? `<button type="button" class="sm" onclick="markCompleted('${t.taskId}', this)">Complete</button>` : ''}
               </div>
             </div>
             <div class="meta">
@@ -1038,10 +1180,22 @@
       el('editModalTitle').textContent = `Edit Project: ${proj.projectName}`;
 
       el('editProjectNameInput').value = proj.projectName;
-      el('editOwnerSelect').value = proj.projectOwner || getLoggedInMemberName() || '';
+      appData.selectedEditOwners = String(proj.projectOwner || getLoggedInMemberName() || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      renderMultiOwnerDropdown(
+        el('editOwnerDropdown'),
+        el('editOwnerLabel'),
+        appData.selectedEditOwners,
+        (nextList) => { appData.selectedEditOwners = nextList; }
+      );
+      el('editOwnerDropdown').classList.remove('open');
+
       el('editDeadlineInput').value = toDatetimeLocalValue(proj.deadline);
-      el('editPrioritySelect').value = proj.priority || 'Medium';
-      el('editStatusSelect').value = proj.status || 'Not Started';
+      el('editPrioritySelect').value = matchOptionCaseInsensitive(appData.refs.priorities, proj.priority || 'Medium') || 'Medium';
+      el('editStatusSelect').value = matchOptionCaseInsensitive(appData.refs.statuses, proj.status || 'Not Started') || 'Not Started';
 
       el('editOwnerField').style.display = 'flex';
       el('editTaskNameField').style.display = 'none';
@@ -1052,6 +1206,16 @@
       el('editModalBackdrop').classList.add('open');
     };
 
+    function appendEditSubtaskRow(val) {
+      const row = document.createElement('div');
+      row.className = 'subtask-row';
+      row.innerHTML = `
+        <input type="text" class="edit-subtask-input" placeholder="Subtask title" value="${String(val || '').replace(/"/g, '&quot;')}" />
+        <button type="button" class="sm" onclick="this.parentElement.remove()">✕</button>
+      `;
+      el('editSubtaskInputsContainer').appendChild(row);
+    }
+
     window.openEditTaskModal = function(taskId) {
       const tasks = (appData.state && appData.state.tasks) || [];
       const t = tasks.find(item => item.taskId === taskId);
@@ -1059,14 +1223,17 @@
 
       el('editModeType').value = 'task';
       el('editTaskIdInput').value = t.taskId;
-      el('editModalTitle').textContent = `Edit Task (${t.taskId})`;
+      el('editModalTitle').textContent = 'Edit Task';
 
       el('editProjectNameInput').value = t.projectName || '';
       el('editTaskNameInput').value = t.taskName || '';
-      el('editSubtaskInput').value = t.subtaskName || '';
+
+      el('editSubtaskInputsContainer').innerHTML = '';
+      appendEditSubtaskRow(t.subtaskName || '');
+
       el('editAssigneeSelect').value = t.assigneeName || '';
-      el('editPrioritySelect').value = t.priority || 'Medium';
-      el('editStatusSelect').value = t.status || 'Not Started';
+      el('editPrioritySelect').value = matchOptionCaseInsensitive(appData.refs.priorities, t.priority || 'Medium') || 'Medium';
+      el('editStatusSelect').value = matchOptionCaseInsensitive(appData.refs.statuses, t.status || 'Not Started') || 'Not Started';
       el('editDeadlineInput').value = toDatetimeLocalValue(t.deadline);
       el('editRemarkInput').value = t.remark || '';
 
@@ -1081,111 +1248,148 @@
 
     function closeEditModal() {
       el('editModalBackdrop').classList.remove('open');
+      el('editOwnerDropdown').classList.remove('open');
     }
 
+    el('editAddSubtaskBtn').addEventListener('click', () => appendEditSubtaskRow(''));
     el('closeEditModalBtn').addEventListener('click', closeEditModal);
     el('cancelEditBtn').addEventListener('click', closeEditModal);
     el('editModalBackdrop').addEventListener('click', (e) => {
       if (e.target === el('editModalBackdrop')) closeEditModal();
     });
 
+    el('projOwnerTrigger').addEventListener('click', () => {
+      el('projOwnerDropdown').classList.toggle('open');
+    });
+
+    el('editOwnerTrigger').addEventListener('click', () => {
+      el('editOwnerDropdown').classList.toggle('open');
+    });
+
     el('editForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const mode = el('editModeType').value;
+      const saveBtn = el('editSaveBtn');
+      const prevBtnText = saveBtn.textContent;
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+      setBusyStatus(true, 'Saving changes...');
 
-      if (mode === 'project') {
-        const origKey = normalizeKey(el('editOriginalProjectName').value);
-        const newProjName = el('editProjectNameInput').value.trim();
-        const newOwner = el('editOwnerSelect').value;
-        const newDeadline = toDdMmYyyyHhMm(el('editDeadlineInput').value);
-        const newPriority = el('editPrioritySelect').value;
-        const newStatus = el('editStatusSelect').value;
+      try {
+        const mode = el('editModeType').value;
 
-        const matchingTasks = ((appData.state && appData.state.tasks) || []).filter(
-          t => normalizeKey(t.projectName) === origKey
-        );
+        if (mode === 'project') {
+          const origKey = normalizeKey(el('editOriginalProjectName').value);
+          const newProjName = el('editProjectNameInput').value.trim();
+          const newOwner = appData.selectedEditOwners.join(', ');
+          const newDeadline = toDdMmYyyyHhMm(el('editDeadlineInput').value);
+          const newPriority = el('editPrioritySelect').value;
+          const newStatus = el('editStatusSelect').value;
 
-        el('syncStatus').textContent = 'Updating project...';
-        for (const item of matchingTasks) {
-          await apiPost({
+          const matchingTasks = ((appData.state && appData.state.tasks) || []).filter(
+            t => normalizeKey(t.projectName) === origKey
+          );
+
+          for (const item of matchingTasks) {
+            await apiPost({
+              action: 'updateTask',
+              actorEmail: appData.currentEmail,
+              taskId: item.taskId,
+              patch: {
+                projectName: newProjName,
+                projectOwner: newOwner,
+                deadline: newDeadline || item.deadline,
+                priority: newPriority,
+                status: newStatus
+              }
+            });
+          }
+          const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+          if (stRes.ok && stRes.state) appData.state = stRes.state;
+          closeEditModal();
+          renderWorkspace();
+          showToast('Project updated & synced');
+        } else {
+          const taskId = el('editTaskIdInput').value;
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          const newStatus = el('editStatusSelect').value;
+          const editSubtasks = Array.from(document.querySelectorAll('#editSubtaskInputsContainer .edit-subtask-input'))
+            .map(inp => inp.value.trim())
+            .filter(Boolean);
+
+          const res = await apiPost({
             action: 'updateTask',
             actorEmail: appData.currentEmail,
-            taskId: item.taskId,
+            taskId: taskId,
             patch: {
-              projectName: newProjName,
-              projectOwner: newOwner,
-              deadline: newDeadline || item.deadline,
-              priority: newPriority,
-              status: newStatus
+              projectName: el('editProjectNameInput').value.trim(),
+              taskName: el('editTaskNameInput').value.trim(),
+              subtaskName: editSubtasks[0] || '',
+              subtasks: editSubtasks,
+              assigneeName: el('editAssigneeSelect').value,
+              priority: el('editPrioritySelect').value,
+              status: newStatus,
+              completeDate: newStatus === 'Completed' ? completeStr : undefined,
+              deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
+              remark: el('editRemarkInput').value.trim()
             }
           });
-        }
-        const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
-        if (stRes.ok && stRes.state) appData.state = stRes.state;
-        closeEditModal();
-        renderWorkspace();
-        showToast('Project updated & synced');
-      } else {
-        const taskId = el('editTaskIdInput').value;
-        const now = new Date();
-        const pad = (n) => String(n).padStart(2, '0');
-        const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-        const newStatus = el('editStatusSelect').value;
 
+          if (res.ok) {
+            appData.state = res.state;
+            closeEditModal();
+            renderWorkspace();
+            showToast('Saved changes');
+          } else {
+            showToast('Error: ' + (res.error || ''));
+            setBusyStatus(false);
+          }
+        }
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = prevBtnText;
+      }
+    });
+
+    window.markCompleted = async function(taskId, btnEl) {
+      if (!taskId) return;
+      const origText = btnEl ? btnEl.textContent : 'Complete';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'Saving...';
+      }
+      setBusyStatus(true, 'Saving completed status...');
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      try {
         const res = await apiPost({
           action: 'updateTask',
           actorEmail: appData.currentEmail,
           taskId: taskId,
           patch: {
-            projectName: el('editProjectNameInput').value.trim(),
-            taskName: el('editTaskNameInput').value.trim(),
-            subtaskName: el('editSubtaskInput').value.trim(),
-            assigneeName: el('editAssigneeSelect').value,
-            priority: el('editPrioritySelect').value,
-            status: newStatus,
-            completeDate: newStatus === 'Completed' ? completeStr : undefined,
-            deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
-            remark: el('editRemarkInput').value.trim()
+            status: 'Completed',
+            completeDate: completeStr
           }
         });
 
         if (res.ok) {
           appData.state = res.state;
-          closeEditModal();
           renderWorkspace();
-          showToast(`Updated ${taskId}`);
+          showToast(res.result && res.result.spawnedRecurringTaskId
+            ? 'Completed & created next recurring task'
+            : 'Updated Completed status in Sheet');
         } else {
-          showToast('Error: ' + (res.error || ''));
+          showToast('Error: ' + (res.error || 'Update failed'));
+          setBusyStatus(false);
         }
-      }
-    });
-
-    window.markCompleted = async function(taskId) {
-      if (!taskId) return;
-      el('syncStatus').textContent = 'Updating Completed & calculating next occurrence...';
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-
-      const res = await apiPost({
-        action: 'updateTask',
-        actorEmail: appData.currentEmail,
-        taskId: taskId,
-        patch: {
-          status: 'Completed',
-          completeDate: completeStr
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = origText;
         }
-      });
-
-      if (res.ok) {
-        appData.state = res.state;
-        renderWorkspace();
-        showToast(res.result && res.result.spawnedRecurringTaskId
-          ? `Completed & spawned recurring task: ${res.result.spawnedRecurringTaskId}`
-          : 'Updated Completed status in Sheet');
-      } else {
-        showToast('Error: ' + (res.error || 'Update failed'));
-        el('syncStatus').textContent = 'Error: ' + (res.error || '');
       }
     };
 
@@ -1198,6 +1402,23 @@
       `;
       el('subtaskInputsContainer').appendChild(row);
     });
+
+    el('toggleCreateProjectBtn').addEventListener('click', () => {
+      const panel = el('projectFormCard');
+      const willOpen = !panel.classList.contains('open');
+      panel.classList.toggle('open', willOpen);
+      if (willOpen) el('taskFormCard').classList.remove('open');
+    });
+
+    el('toggleCreateTaskBtn').addEventListener('click', () => {
+      const panel = el('taskFormCard');
+      const willOpen = !panel.classList.contains('open');
+      panel.classList.toggle('open', willOpen);
+      if (willOpen) el('projectFormCard').classList.remove('open');
+    });
+
+    el('closeProjectFormBtn').addEventListener('click', () => el('projectFormCard').classList.remove('open'));
+    el('closeTaskFormBtn').addEventListener('click', () => el('taskFormCard').classList.remove('open'));
 
     el('taskProjectSelect').addEventListener('change', syncCustomProjectInput);
 
@@ -1226,6 +1447,7 @@
         const verifiedEmail = String(res.email || res.state.user.email || '').trim().toLowerCase();
         appData.currentEmail = verifiedEmail;
         appData.state = res.state;
+        appData.selectedProjOwners = [];
         sessionStorage.setItem('pms_verified_email', verifiedEmail);
         el('loginError').style.display = 'none';
         renderWorkspace();
@@ -1268,6 +1490,7 @@
     el('logoutBtn').addEventListener('click', () => {
       appData.currentEmail = '';
       appData.state = null;
+      appData.selectedProjOwners = [];
       sessionStorage.removeItem('pms_verified_email');
       if (window.google && google.accounts && google.accounts.id) {
         google.accounts.id.disableAutoSelect();
@@ -1278,11 +1501,14 @@
 
     el('refreshBtn').addEventListener('click', async () => {
       if (!appData.currentEmail) return;
+      setBusyStatus(true, 'Refreshing from Google Sheets...');
       const res = await apiGet({ action: 'state', email: appData.currentEmail });
       if (res.ok && res.state) {
         appData.state = res.state;
         renderWorkspace();
         showToast('Refreshed from Google Sheets');
+      } else {
+        setBusyStatus(false);
       }
     });
 
@@ -1290,25 +1516,43 @@
       e.preventDefault();
       const projectName = el('projNameInput').value.trim();
       if (!projectName) return;
-      const res = await apiPost({
-        action: 'createProject',
-        actorEmail: appData.currentEmail,
-        project: {
-          projectName,
-          projectOwner: el('projOwnerSelect').value,
-          deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
-          initialTaskName: el('projInitTaskInput').value.trim()
+
+      const submitBtn = el('projSubmitBtn');
+      const prevText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving...';
+      setBusyStatus(true, 'Saving project...');
+
+      try {
+        const ownersStr = appData.selectedProjOwners.length > 0
+          ? appData.selectedProjOwners.join(', ')
+          : getLoggedInMemberName();
+
+        const res = await apiPost({
+          action: 'createProject',
+          actorEmail: appData.currentEmail,
+          project: {
+            projectName,
+            projectOwner: ownersStr,
+            deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
+            initialTaskName: el('projInitTaskInput').value.trim()
+          }
+        });
+        if (res.ok) {
+          appData.state = res.state;
+          el('projectForm').reset();
+          appData.selectedProjOwners = [];
+          el('projOwnerDropdown').classList.remove('open');
+          el('projectFormCard').classList.remove('open');
+          renderWorkspace();
+          showToast('Project created & synced to Sheet');
+        } else {
+          showToast('Error: ' + (res.error || ''));
+          setBusyStatus(false);
         }
-      });
-      if (res.ok) {
-        appData.state = res.state;
-        renderWorkspace();
-        el('projectForm').reset();
-        populateMemberSelects();
-        showToast('Project created & synced to Sheet');
-      } else {
-        showToast('Error: ' + (res.error || ''));
-        el('syncStatus').textContent = 'Error: ' + (res.error || '');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevText;
       }
     });
 
@@ -1325,37 +1569,50 @@
         .map(inp => inp.value.trim())
         .filter(Boolean);
 
-      const res = await apiPost({
-        action: 'createTask',
-        actorEmail: appData.currentEmail,
-        task: {
-          projectName: chosenProject,
-          taskName: el('taskNameInput').value.trim(),
-          subtasks: subtasks,
-          assigneeName: el('assigneeSelect').value,
-          assignedBy: appData.currentEmail,
-          priority: el('prioritySelect').value,
-          status: el('statusSelect').value,
-          deadline: deadlineFormatted,
-          repeatMode: repeatMode,
-          repeatInterval: Number(el('repeatIntervalInput').value) || 1,
-          repeatUnit: el('repeatUnitSelect').value,
-          remark: el('remarkInput').value.trim()
-        }
-      });
+      const submitBtn = el('taskSubmitBtn');
+      const prevText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving...';
+      setBusyStatus(true, 'Saving task...');
 
-      if (res.ok) {
-        appData.state = res.state;
-        renderWorkspace();
-        el('taskForm').reset();
-        el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
-        populateMemberSelects();
-        syncCustomProjectInput();
-        syncRepeatMenuVisibility();
-        showToast(`Saved ${res.result.taskId} to Google Sheets`);
-      } else {
-        showToast('Error: ' + (res.error || ''));
-        el('syncStatus').textContent = 'Error: ' + (res.error || '');
+      try {
+        const res = await apiPost({
+          action: 'createTask',
+          actorEmail: appData.currentEmail,
+          task: {
+            projectName: chosenProject,
+            taskName: el('taskNameInput').value.trim(),
+            subtasks: subtasks,
+            assigneeName: el('assigneeSelect').value,
+            assignedBy: appData.currentEmail,
+            priority: el('prioritySelect').value,
+            status: el('statusSelect').value,
+            deadline: deadlineFormatted,
+            repeatMode: repeatMode,
+            repeatInterval: Number(el('repeatIntervalInput').value) || 1,
+            repeatUnit: el('repeatUnitSelect').value,
+            remark: el('remarkInput').value.trim()
+          }
+        });
+
+        if (res.ok) {
+          appData.state = res.state;
+          el('taskForm').reset();
+          el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
+          initSelectors();
+          populateMemberSelects();
+          syncCustomProjectInput();
+          syncRepeatMenuVisibility();
+          el('taskFormCard').classList.remove('open');
+          renderWorkspace();
+          showToast('Saved to Google Sheets');
+        } else {
+          showToast('Error: ' + (res.error || ''));
+          setBusyStatus(false);
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevText;
       }
     });
 
