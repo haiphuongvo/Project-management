@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Task & Project" />
-  <title>Project & Task Hub</title>
+  <meta name="apple-mobile-web-app-title" content="Project & Task management" />
+  <title>Project & Task management</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
@@ -59,7 +59,7 @@
     }
 
     .container {
-      max-width: 1060px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 16px;
     }
@@ -74,7 +74,23 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 14px 16px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hamburger-btn {
+      width: 40px;
+      height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      border-radius: 10px;
     }
 
     .brand h1 {
@@ -86,6 +102,57 @@
     .brand .sub {
       font-size: 12px;
       color: var(--muted);
+    }
+
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      z-index: 60;
+      display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 280px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 18px 16px;
+      z-index: 70;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 15px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-tab {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .drawer-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
     }
 
     .sticky-dashboard {
@@ -143,6 +210,11 @@
       color: #fff;
     }
 
+    button.sm {
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -185,10 +257,33 @@
       margin-bottom: 16px;
     }
 
+    .card-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
     .card h2 {
-      margin: 0 0 12px;
+      margin: 0;
       font-size: 15px;
       font-weight: 700;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .filter-bar select {
+      width: auto;
+      min-width: 135px;
+      padding: 6px 10px;
+      font-size: 12px;
     }
 
     .proj-item {
@@ -199,7 +294,10 @@
 
     .proj-head {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       font-size: 13px;
       font-weight: 600;
       margin-bottom: 6px;
@@ -232,6 +330,13 @@
     .field { display: flex; flex-direction: column; gap: 4px; }
     .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
     .field.full { grid-column: 1 / -1; }
+
+    .subtask-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 4px;
+    }
 
     .repeat-box {
       background: var(--accent-soft);
@@ -280,6 +385,30 @@
     .badge.In\ Progress { background: var(--warn-soft); color: var(--warn); }
 
     .meta { font-size: 12px; color: var(--muted); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 540px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
     .toast {
       position: fixed;
       bottom: 16px;
@@ -306,11 +435,24 @@
     </div>
   </div>
 
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="sideDrawer" class="drawer">
+    <div class="drawer-title">
+      <span>Menu</span>
+      <button id="closeDrawerBtn" type="button" class="sm">✕</button>
+    </div>
+    <button id="drawerTabProject" type="button" class="drawer-tab active">Project Dashboard</button>
+    <button id="drawerTabTask" type="button" class="drawer-tab">Task Dashboard</button>
+  </aside>
+
   <div id="appScreen" class="container" style="display:none;">
     <div class="topbar">
-      <div class="brand">
-        <h1>Project & Task Hub</h1>
-        <div class="sub" id="syncStatus">Connecting to Google Sheets...</div>
+      <div class="brand-row">
+        <button id="openDrawerBtn" type="button" class="hamburger-btn" aria-label="Open menu">☰</button>
+        <div class="brand">
+          <h1>Project & Task management</h1>
+          <div class="sub" id="syncStatus">Connecting to Google Sheets...</div>
+        </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span id="currentUserBadge" class="badge"></span>
@@ -320,28 +462,21 @@
     </div>
 
     <div class="sticky-dashboard">
-      <div class="kpi-grid">
-        <div class="kpi warn">
-          <div class="label">Pending Priority</div>
-          <div class="val" id="kpiPendingPriority">0</div>
-        </div>
-        <div class="kpi accent">
-          <div class="label">Today</div>
-          <div class="val" id="kpiToday">0</div>
-        </div>
-        <div class="kpi danger">
-          <div class="label">Overdue</div>
-          <div class="val" id="kpiOverdue">0</div>
-        </div>
-        <div class="kpi">
-          <div class="label">Future Task</div>
-          <div class="val" id="kpiFuture">0</div>
-        </div>
-      </div>
+      <div class="kpi-grid" id="dashboardKpiGrid"></div>
     </div>
 
-    <div class="card">
-      <h2>Project Completion (%)</h2>
+    <div id="projectSection" class="card">
+      <div class="card-header-row">
+        <h2>Project Completion (%)</h2>
+        <div class="filter-bar">
+          <select id="filterProjectPriority">
+            <option value="">All Priorities</option>
+          </select>
+          <select id="filterProjectStatus">
+            <option value="">All Statuses</option>
+          </select>
+        </div>
+      </div>
       <div id="projectProgressList"><div class="meta">No project data available.</div></div>
     </div>
 
@@ -355,9 +490,13 @@
           </div>
           <div class="field">
             <label>Project owner</label>
-            <input type="text" id="projOwnerInput" placeholder="Owner name or email" />
+            <select id="projOwnerSelect"></select>
           </div>
-          <div class="field full">
+          <div class="field">
+            <label>Deadline</label>
+            <input type="datetime-local" id="projDeadlineInput" />
+          </div>
+          <div class="field">
             <label>Initial task (optional)</label>
             <input type="text" id="projInitTaskInput" placeholder="Default: Project kickoff..." />
           </div>
@@ -368,7 +507,7 @@
       </div>
 
       <div class="card">
-        <h2>New Task / Subtask</h2>
+        <h2>New Task</h2>
         <form id="taskForm" class="form-grid">
           <div class="field">
             <label>Project name</label>
@@ -376,24 +515,23 @@
             <datalist id="projectDatalist"></datalist>
           </div>
           <div class="field">
-            <label>Project owner</label>
-            <input type="text" id="taskOwnerInput" placeholder="Owner name or email" />
+            <label>Assignee name</label>
+            <select id="assigneeSelect"></select>
           </div>
-          <div class="field">
+          <div class="field full">
             <label>Task name *</label>
             <input type="text" id="taskNameInput" required placeholder="Task title" />
           </div>
-          <div class="field">
-            <label>Subtask name (optional)</label>
-            <input type="text" id="subtaskNameInput" placeholder="Subtask title if any" />
-          </div>
-          <div class="field">
-            <label>Parent Task ID (for subtask)</label>
-            <input type="text" id="parentTaskIdInput" placeholder="e.g. TSK-002" />
-          </div>
-          <div class="field">
-            <label>Assignee name</label>
-            <input type="text" id="assigneeInput" placeholder="Assignee name or email" />
+          <div class="field full">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label>Subtask (optional)</label>
+              <button id="addSubtaskBtn" type="button" class="sm">+ Add Subtask</button>
+            </div>
+            <div id="subtaskInputsContainer">
+              <div class="subtask-row">
+                <input type="text" class="subtask-input" placeholder="Subtask title" />
+              </div>
+            </div>
           </div>
           <div class="field">
             <label>Priority</label>
@@ -439,14 +577,77 @@
       </div>
     </div>
 
-    <div class="card">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
-        <h2 style="margin:0;">Authorized Tasks & Subtasks</h2>
-        <select id="filterProjectSelect" style="width:auto;min-width:180px;">
-          <option value="">All Projects</option>
-        </select>
+    <div id="taskSection" class="card">
+      <div class="card-header-row">
+        <h2>Authorized Tasks & Subtasks</h2>
+        <div class="filter-bar">
+          <select id="filterProjectSelect">
+            <option value="">All Projects</option>
+          </select>
+          <select id="filterTaskPriority">
+            <option value="">All Priorities</option>
+          </select>
+          <select id="filterTaskStatus">
+            <option value="">All Statuses</option>
+          </select>
+        </div>
       </div>
       <div id="taskList" class="task-list"></div>
+    </div>
+  </div>
+
+  <div id="editModalBackdrop" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-header-row">
+        <h2 id="editModalTitle">Edit Item</h2>
+        <button id="closeEditModalBtn" type="button" class="sm">✕</button>
+      </div>
+      <form id="editForm" class="form-grid">
+        <input type="hidden" id="editModeType" />
+        <input type="hidden" id="editTaskIdInput" />
+        <input type="hidden" id="editOriginalProjectName" />
+
+        <div class="field">
+          <label>Project name</label>
+          <input type="text" id="editProjectNameInput" />
+        </div>
+        <div class="field" id="editOwnerField">
+          <label>Project owner</label>
+          <select id="editOwnerSelect"></select>
+        </div>
+        <div class="field" id="editTaskNameField">
+          <label>Task name</label>
+          <input type="text" id="editTaskNameInput" />
+        </div>
+        <div class="field" id="editSubtaskField">
+          <label>Subtask</label>
+          <input type="text" id="editSubtaskInput" />
+        </div>
+        <div class="field" id="editAssigneeField">
+          <label>Assignee name</label>
+          <select id="editAssigneeSelect"></select>
+        </div>
+        <div class="field">
+          <label>Priority</label>
+          <select id="editPrioritySelect"></select>
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select id="editStatusSelect"></select>
+        </div>
+        <div class="field">
+          <label>Deadline</label>
+          <input type="datetime-local" id="editDeadlineInput" />
+        </div>
+        <div class="field full" id="editRemarkField">
+          <label>Remark</label>
+          <input type="text" id="editRemarkInput" />
+        </div>
+        <div class="field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button id="cancelEditBtn" type="button">Cancel</button>
+          <button type="submit" class="primary">Save Changes</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -464,6 +665,7 @@
         statuses: ['Not Started', 'In Progress', 'Completed', 'On Hold']
       },
       currentEmail: '',
+      activeTab: 'project',
       state: null
     };
 
@@ -476,6 +678,10 @@
       setTimeout(() => t.classList.remove('show'), 3000);
     }
 
+    function normalizeKey(str) {
+      return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
     function toDdMmYyyyHhMm(dtLocalStr) {
       if (!dtLocalStr) return '';
       const [datePart, timePart] = dtLocalStr.split('T');
@@ -483,6 +689,18 @@
       const [y, m, d] = datePart.split('-');
       const hm = (timePart || '09:00').slice(0, 5);
       return `${d}/${m}/${y} ${hm}`;
+    }
+
+    function toDatetimeLocalValue(ddMmYyyyHhMmStr) {
+      if (!ddMmYyyyHhMmStr) return '';
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/.exec(String(ddMmYyyyHhMmStr).trim());
+      if (!m) return '';
+      const d = String(m[1]).padStart(2, '0');
+      const mo = String(m[2]).padStart(2, '0');
+      const y = m[3];
+      const h = String(m[4] || '00').padStart(2, '0');
+      const mi = String(m[5] || '00').padStart(2, '0');
+      return `${y}-${mo}-${d}T${h}:${mi}`;
     }
 
     async function apiGet(paramsObj) {
@@ -500,15 +718,35 @@
       return res.json();
     }
 
-    function populateSelect(selectEl, items, defaultVal) {
+    function populateSelect(selectEl, items, defaultVal, includeEmptyLabel) {
       selectEl.innerHTML = '';
+      if (includeEmptyLabel) {
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = includeEmptyLabel;
+        selectEl.appendChild(emptyOpt);
+      }
       items.forEach(item => {
         const opt = document.createElement('option');
         opt.value = item;
         opt.textContent = item;
         selectEl.appendChild(opt);
       });
-      if (defaultVal) selectEl.value = defaultVal;
+      if (defaultVal !== undefined && defaultVal !== null) {
+        selectEl.value = defaultVal;
+      }
+    }
+
+    function populateMemberSelects() {
+      const members = (appData.state && appData.state.members) || [];
+      const names = members.map(m => m.name).filter(Boolean);
+      const currentUserObj = members.find(m => m.email.toLowerCase() === appData.currentEmail.toLowerCase());
+      const defaultOwnerName = (currentUserObj && currentUserObj.name) || (appData.state && appData.state.user && appData.state.user.name) || '';
+
+      populateSelect(el('projOwnerSelect'), names, defaultOwnerName);
+      populateSelect(el('assigneeSelect'), names, names[0] || defaultOwnerName);
+      populateSelect(el('editOwnerSelect'), names, defaultOwnerName);
+      populateSelect(el('editAssigneeSelect'), names, names[0] || defaultOwnerName);
     }
 
     function initSelectors() {
@@ -516,6 +754,81 @@
       populateSelect(el('statusSelect'), appData.refs.statuses, 'Not Started');
       populateSelect(el('repeatModeSelect'), appData.refs.repeatModes, 'Never');
       populateSelect(el('repeatUnitSelect'), appData.refs.repeatUnits, 'Day');
+
+      populateSelect(el('editPrioritySelect'), appData.refs.priorities, 'Medium');
+      populateSelect(el('editStatusSelect'), appData.refs.statuses, 'Not Started');
+
+      populateSelect(el('filterProjectPriority'), appData.refs.priorities, '', 'All Priorities');
+      populateSelect(el('filterProjectStatus'), appData.refs.statuses, '', 'All Statuses');
+      populateSelect(el('filterTaskPriority'), appData.refs.priorities, '', 'All Priorities');
+      populateSelect(el('filterTaskStatus'), appData.refs.statuses, '', 'All Statuses');
+    }
+
+    function setDrawerOpen(open) {
+      el('sideDrawer').classList.toggle('open', open);
+      el('drawerBackdrop').classList.toggle('open', open);
+    }
+
+    function switchDashboardTab(tabName) {
+      appData.activeTab = tabName;
+      el('drawerTabProject').classList.toggle('active', tabName === 'project');
+      el('drawerTabTask').classList.toggle('active', tabName === 'task');
+      renderStickyDashboard();
+      setDrawerOpen(false);
+    }
+
+    function renderStickyDashboard() {
+      const dash = (appData.state && appData.state.dashboard) || {};
+      const tasks = (appData.state && appData.state.tasks) || [];
+      const projects = dash.projects || [];
+      const grid = el('dashboardKpiGrid');
+
+      if (appData.activeTab === 'project') {
+        const totalProjects = projects.length;
+        const completedProjects = projects.filter(p => p.completionPct >= 100).length;
+        const avgPct = totalProjects > 0
+          ? Math.round((projects.reduce((acc, p) => acc + (p.completionPct || 0), 0) / totalProjects) * 10) / 10
+          : 0;
+        const activeProjects = totalProjects - completedProjects;
+
+        grid.innerHTML = `
+          <div class="kpi warn">
+            <div class="label">Project Dashboard • Active</div>
+            <div class="val">${activeProjects}</div>
+          </div>
+          <div class="kpi accent">
+            <div class="label">Avg Completion</div>
+            <div class="val">${avgPct}%</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Completed Projects</div>
+            <div class="val">${completedProjects}/${totalProjects}</div>
+          </div>
+          <div class="kpi danger">
+            <div class="label">Priority Tasks</div>
+            <div class="val">${dash.pendingPriority ?? 0}</div>
+          </div>
+        `;
+      } else {
+        grid.innerHTML = `
+          <div class="kpi warn">
+            <div class="label">Task Dashboard • Priority</div>
+            <div class="val">${dash.pendingPriority ?? 0}</div>
+          </div>
+          <div class="kpi accent">
+            <div class="label">Today</div>
+            <div class="val">${dash.today ?? 0}</div>
+          </div>
+          <div class="kpi danger">
+            <div class="label">Overdue</div>
+            <div class="val">${dash.overdue ?? 0}</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Future</div>
+            <div class="val">${dash.future ?? 0}</div>
+          </div>
+        `;
+      }
     }
 
     function showAuthView(errorMsg) {
@@ -540,46 +853,59 @@
       showAppView();
 
       el('currentUserBadge').textContent = `${st.user.name || st.user.email} (${st.user.email})`;
+      populateMemberSelects();
+      renderStickyDashboard();
 
       const dash = st.dashboard || {};
-      el('kpiPendingPriority').textContent = dash.pendingPriority ?? 0;
-      el('kpiToday').textContent = dash.today ?? 0;
-      el('kpiOverdue').textContent = dash.overdue ?? 0;
-      el('kpiFuture').textContent = dash.future ?? 0;
-
-      const projects = dash.projects || [];
+      const allProjects = dash.projects || [];
       const projContainer = el('projectProgressList');
       const datalist = el('projectDatalist');
       const filterProj = el('filterProjectSelect');
       const currentFilterVal = filterProj.value;
 
+      const priFilter = el('filterProjectPriority').value;
+      const stFilter = el('filterProjectStatus').value;
+
       datalist.innerHTML = '';
       filterProj.innerHTML = '<option value="">All Projects</option>';
 
-      if (projects.length === 0) {
-        projContainer.innerHTML = '<div class="meta">No project data available.</div>';
+      allProjects.forEach(p => {
+        const opt1 = document.createElement('option');
+        opt1.value = p.projectName;
+        datalist.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = p.projectName;
+        opt2.textContent = p.projectName;
+        filterProj.appendChild(opt2);
+      });
+      filterProj.value = currentFilterVal;
+
+      const filteredProjects = allProjects.filter(p => {
+        if (priFilter && p.priority !== priFilter) return false;
+        if (stFilter && p.status !== stFilter) return false;
+        return true;
+      });
+
+      if (filteredProjects.length === 0) {
+        projContainer.innerHTML = '<div class="meta">No project data matches the filter.</div>';
       } else {
-        projContainer.innerHTML = projects.map(p => `
+        projContainer.innerHTML = filteredProjects.map(p => `
           <div class="proj-item">
             <div class="proj-head">
-              <span>${p.projectName} <span class="meta">(Owner: ${p.projectOwner || '—'})</span></span>
-              <span>${p.completionPct}% (${p.completed}/${p.total})</span>
+              <div>
+                <span>${p.projectName}</span>
+                <span class="meta"> (Owner: ${p.projectOwner || '—'}${p.deadline ? ` • Due: ${p.deadline}` : ''})</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="badge ${p.status || ''}">${p.status || 'Active'}</span>
+                <span>${p.completionPct}% (${p.completed}/${p.total})</span>
+                <button type="button" class="sm" onclick="openEditProjectModal('${encodeURIComponent(p.projectName)}')">Edit</button>
+              </div>
             </div>
             <div class="bar-bg"><div class="bar-fill" style="width:${p.completionPct}%"></div></div>
           </div>
         `).join('');
-
-        projects.forEach(p => {
-          const opt1 = document.createElement('option');
-          opt1.value = p.projectName;
-          datalist.appendChild(opt1);
-
-          const opt2 = document.createElement('option');
-          opt2.value = p.projectName;
-          opt2.textContent = p.projectName;
-          filterProj.appendChild(opt2);
-        });
-        filterProj.value = currentFilterVal;
       }
 
       renderTaskList();
@@ -589,8 +915,16 @@
     function renderTaskList() {
       const st = appData.state;
       const listEl = el('taskList');
-      const selectedProj = el('filterProjectSelect').value;
-      const tasks = (st && st.tasks) ? st.tasks.filter(t => !selectedProj || t.projectName === selectedProj) : [];
+      const selectedProjKey = normalizeKey(el('filterProjectSelect').value);
+      const selectedPri = el('filterTaskPriority').value;
+      const selectedSt = el('filterTaskStatus').value;
+
+      const tasks = (st && st.tasks) ? st.tasks.filter(t => {
+        if (selectedProjKey && normalizeKey(t.projectName) !== selectedProjKey) return false;
+        if (selectedPri && t.priority !== selectedPri) return false;
+        if (selectedSt && t.status !== selectedSt) return false;
+        return true;
+      }) : [];
 
       if (tasks.length === 0) {
         listEl.innerHTML = '<div class="meta">No tasks in your current scope.</div>';
@@ -598,7 +932,7 @@
       }
 
       listEl.innerHTML = tasks.map(t => {
-        const isSub = Boolean(t.parentTaskId);
+        const isSub = Boolean(t.subtaskName);
         const title = t.subtaskName ? `${t.taskName} → ${t.subtaskName}` : t.taskName;
         const canComplete = t.status !== 'Completed';
         return `
@@ -606,16 +940,17 @@
             <div class="task-top">
               <div>
                 <strong>${t.taskId || ''}</strong> • <span>${title}</span>
-                ${isSub ? `<span class="badge">Subtask of ${t.parentTaskId}</span>` : ''}
+                ${isSub ? `<span class="badge">Subtask</span>` : ''}
               </div>
-              <div style="display:flex;gap:6px;align-items:center;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <span class="badge ${t.priority}">${t.priority}</span>
                 <span class="badge ${t.status}">${t.status}</span>
-                ${canComplete ? `<button type="button" onclick="markCompleted('${t.taskId}')">Complete</button>` : ''}
+                <button type="button" class="sm" onclick="openEditTaskModal('${t.taskId}')">Edit</button>
+                ${canComplete ? `<button type="button" class="sm" onclick="markCompleted('${t.taskId}')">Complete</button>` : ''}
               </div>
             </div>
             <div class="meta">
-              Project: <strong>${t.projectName || '—'}</strong> (Owner: ${t.projectOwner || '—'}) •
+              Project: <strong>${t.projectName || '—'}</strong> •
               Assignee: <strong>${t.assigneeName || '—'}</strong> •
               Deadline: <strong>${t.deadline || '—'}</strong>
               ${t.repeatMode && t.repeatMode !== 'Never' ? ` • Repeat: ${t.repeatMode} ${t.repeatInterval || ''} ${t.repeatUnit || ''}` : ''}
@@ -625,6 +960,136 @@
         `;
       }).join('');
     }
+
+    window.openEditProjectModal = function(encodedProjName) {
+      const projName = decodeURIComponent(encodedProjName);
+      const projects = (appData.state && appData.state.dashboard && appData.state.dashboard.projects) || [];
+      const proj = projects.find(p => normalizeKey(p.projectName) === normalizeKey(projName));
+      if (!proj) return;
+
+      el('editModeType').value = 'project';
+      el('editOriginalProjectName').value = proj.projectName;
+      el('editModalTitle').textContent = `Edit Project: ${proj.projectName}`;
+
+      el('editProjectNameInput').value = proj.projectName;
+      el('editOwnerSelect').value = proj.projectOwner || '';
+      el('editDeadlineInput').value = toDatetimeLocalValue(proj.deadline);
+      el('editPrioritySelect').value = proj.priority || 'Medium';
+      el('editStatusSelect').value = proj.status || 'Not Started';
+
+      el('editOwnerField').style.display = 'flex';
+      el('editTaskNameField').style.display = 'none';
+      el('editSubtaskField').style.display = 'none';
+      el('editAssigneeField').style.display = 'none';
+      el('editRemarkField').style.display = 'none';
+
+      el('editModalBackdrop').classList.add('open');
+    };
+
+    window.openEditTaskModal = function(taskId) {
+      const tasks = (appData.state && appData.state.tasks) || [];
+      const t = tasks.find(item => item.taskId === taskId);
+      if (!t) return;
+
+      el('editModeType').value = 'task';
+      el('editTaskIdInput').value = t.taskId;
+      el('editModalTitle').textContent = `Edit Task (${t.taskId})`;
+
+      el('editProjectNameInput').value = t.projectName || '';
+      el('editTaskNameInput').value = t.taskName || '';
+      el('editSubtaskInput').value = t.subtaskName || '';
+      el('editAssigneeSelect').value = t.assigneeName || '';
+      el('editPrioritySelect').value = t.priority || 'Medium';
+      el('editStatusSelect').value = t.status || 'Not Started';
+      el('editDeadlineInput').value = toDatetimeLocalValue(t.deadline);
+      el('editRemarkInput').value = t.remark || '';
+
+      el('editOwnerField').style.display = 'none';
+      el('editTaskNameField').style.display = 'flex';
+      el('editSubtaskField').style.display = 'flex';
+      el('editAssigneeField').style.display = 'flex';
+      el('editRemarkField').style.display = 'flex';
+
+      el('editModalBackdrop').classList.add('open');
+    };
+
+    function closeEditModal() {
+      el('editModalBackdrop').classList.remove('open');
+    }
+
+    el('closeEditModalBtn').addEventListener('click', closeEditModal);
+    el('cancelEditBtn').addEventListener('click', closeEditModal);
+
+    el('editForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const mode = el('editModeType').value;
+
+      if (mode === 'project') {
+        const origKey = normalizeKey(el('editOriginalProjectName').value);
+        const newProjName = el('editProjectNameInput').value.trim();
+        const newOwner = el('editOwnerSelect').value;
+        const newDeadline = toDdMmYyyyHhMm(el('editDeadlineInput').value);
+        const newPriority = el('editPrioritySelect').value;
+        const newStatus = el('editStatusSelect').value;
+
+        const matchingTasks = ((appData.state && appData.state.tasks) || []).filter(
+          t => normalizeKey(t.projectName) === origKey
+        );
+
+        el('syncStatus').textContent = 'Updating project...';
+        for (const item of matchingTasks) {
+          await apiPost({
+            action: 'updateTask',
+            actorEmail: appData.currentEmail,
+            taskId: item.taskId,
+            patch: {
+              projectName: newProjName,
+              projectOwner: newOwner,
+              deadline: newDeadline || item.deadline,
+              priority: newPriority,
+              status: newStatus
+            }
+          });
+        }
+        const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+        if (stRes.ok && stRes.state) appData.state = stRes.state;
+        closeEditModal();
+        renderWorkspace();
+        showToast('Project updated & synced');
+      } else {
+        const taskId = el('editTaskIdInput').value;
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        const newStatus = el('editStatusSelect').value;
+
+        const res = await apiPost({
+          action: 'updateTask',
+          actorEmail: appData.currentEmail,
+          taskId: taskId,
+          patch: {
+            projectName: el('editProjectNameInput').value.trim(),
+            taskName: el('editTaskNameInput').value.trim(),
+            subtaskName: el('editSubtaskInput').value.trim(),
+            assigneeName: el('editAssigneeSelect').value,
+            priority: el('editPrioritySelect').value,
+            status: newStatus,
+            completeDate: newStatus === 'Completed' ? completeStr : undefined,
+            deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
+            remark: el('editRemarkInput').value.trim()
+          }
+        });
+
+        if (res.ok) {
+          appData.state = res.state;
+          closeEditModal();
+          renderWorkspace();
+          showToast(`Updated ${taskId}`);
+        } else {
+          showToast('Error: ' + (res.error || ''));
+        }
+      }
+    });
 
     window.markCompleted = async function(taskId) {
       if (!taskId) return;
@@ -654,6 +1119,16 @@
         el('syncStatus').textContent = 'Error: ' + (res.error || '');
       }
     };
+
+    el('addSubtaskBtn').addEventListener('click', () => {
+      const row = document.createElement('div');
+      row.className = 'subtask-row';
+      row.innerHTML = `
+        <input type="text" class="subtask-input" placeholder="Subtask title" />
+        <button type="button" class="sm" onclick="this.parentElement.remove()">✕</button>
+      `;
+      el('subtaskInputsContainer').appendChild(row);
+    });
 
     function syncRepeatMenuVisibility() {
       const hasDeadline = Boolean(el('deadlineInput').value);
@@ -704,9 +1179,20 @@
       }
     }
 
+    el('openDrawerBtn').addEventListener('click', () => setDrawerOpen(true));
+    el('closeDrawerBtn').addEventListener('click', () => setDrawerOpen(false));
+    el('drawerBackdrop').addEventListener('click', () => setDrawerOpen(false));
+    el('drawerTabProject').addEventListener('click', () => switchDashboardTab('project'));
+    el('drawerTabTask').addEventListener('click', () => switchDashboardTab('task'));
+
     el('deadlineInput').addEventListener('change', syncRepeatMenuVisibility);
     el('repeatModeSelect').addEventListener('change', syncRepeatMenuVisibility);
+
     el('filterProjectSelect').addEventListener('change', renderTaskList);
+    el('filterTaskPriority').addEventListener('change', renderTaskList);
+    el('filterTaskStatus').addEventListener('change', renderTaskList);
+    el('filterProjectPriority').addEventListener('change', renderWorkspace);
+    el('filterProjectStatus').addEventListener('change', renderWorkspace);
 
     el('logoutBtn').addEventListener('click', () => {
       appData.currentEmail = '';
@@ -738,7 +1224,8 @@
         actorEmail: appData.currentEmail,
         project: {
           projectName,
-          projectOwner: el('projOwnerInput').value.trim() || appData.currentEmail,
+          projectOwner: el('projOwnerSelect').value,
+          deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
           initialTaskName: el('projInitTaskInput').value.trim()
         }
       });
@@ -746,6 +1233,7 @@
         appData.state = res.state;
         renderWorkspace();
         el('projectForm').reset();
+        populateMemberSelects();
         showToast('Project created & synced to Sheet');
       } else {
         showToast('Error: ' + (res.error || ''));
@@ -757,17 +1245,18 @@
       e.preventDefault();
       const deadlineFormatted = toDdMmYyyyHhMm(el('deadlineInput').value);
       const repeatMode = deadlineFormatted ? el('repeatModeSelect').value : 'Never';
+      const subtasks = Array.from(document.querySelectorAll('#subtaskInputsContainer .subtask-input'))
+        .map(inp => inp.value.trim())
+        .filter(Boolean);
 
       const res = await apiPost({
         action: 'createTask',
         actorEmail: appData.currentEmail,
         task: {
           projectName: el('taskProjectInput').value.trim(),
-          projectOwner: el('taskOwnerInput').value.trim(),
           taskName: el('taskNameInput').value.trim(),
-          subtaskName: el('subtaskNameInput').value.trim(),
-          parentTaskId: el('parentTaskIdInput').value.trim(),
-          assigneeName: el('assigneeInput').value.trim() || appData.currentEmail,
+          subtasks: subtasks,
+          assigneeName: el('assigneeSelect').value,
           assignedBy: appData.currentEmail,
           priority: el('prioritySelect').value,
           status: el('statusSelect').value,
@@ -783,6 +1272,8 @@
         appData.state = res.state;
         renderWorkspace();
         el('taskForm').reset();
+        el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
+        populateMemberSelects();
         syncRepeatMenuVisibility();
         showToast(`Saved ${res.result.taskId} to Google Sheets`);
       } else {
