@@ -691,7 +691,8 @@
             <option value="">All Priorities</option>
           </select>
           <select id="filterTaskStatus">
-            <option value="">All Statuses</option>
+            <option value="">Active (Hide Completed)</option>
+            <option value="__ALL__">All Statuses</option>
           </select>
         </div>
       </div>
@@ -867,17 +868,29 @@
       }
     }
 
+    function getAvailableMemberNames() {
+      const members = (appData.state && appData.state.members) || [];
+      const userObj = (appData.state && appData.state.user) || {};
+      const names = members.map(m => m.name).filter(Boolean);
+      const emailToMatch = (appData.currentEmail || userObj.email || '').trim().toLowerCase();
+      const matched = members.find(m => m.email && m.email.trim().toLowerCase() === emailToMatch);
+      const selfLabel = (matched && matched.name) || userObj.name || appData.currentEmail || '';
+      if (selfLabel && !names.some(n => n.toLowerCase() === selfLabel.toLowerCase())) {
+        names.unshift(selfLabel);
+      }
+      return names;
+    }
+
     function getLoggedInMemberName() {
       const members = (appData.state && appData.state.members) || [];
       const userObj = (appData.state && appData.state.user) || {};
       const emailToMatch = (appData.currentEmail || userObj.email || '').trim().toLowerCase();
       const matched = members.find(m => m.email && m.email.trim().toLowerCase() === emailToMatch);
-      return (matched && matched.name) || userObj.name || '';
+      return (matched && matched.name) || userObj.name || appData.currentEmail || '';
     }
 
     function renderMultiOwnerDropdown(dropdownEl, labelEl, selectedArr, onChangeCallback) {
-      const members = (appData.state && appData.state.members) || [];
-      const names = members.map(m => m.name).filter(Boolean);
+      const names = getAvailableMemberNames();
       dropdownEl.innerHTML = '';
 
       names.forEach(name => {
@@ -909,8 +922,7 @@
     }
 
     function populateMemberSelects() {
-      const members = (appData.state && appData.state.members) || [];
-      const names = members.map(m => m.name).filter(Boolean);
+      const names = getAvailableMemberNames();
       const defaultOwnerName = getLoggedInMemberName() || names[0] || '';
 
       if (appData.selectedProjOwners.length === 0 && defaultOwnerName) {
@@ -964,6 +976,24 @@
       if (!isNew) el('taskProjectCustomInput').value = '';
     }
 
+    function initTaskStatusFilter() {
+      const sel = el('filterTaskStatus');
+      const prevVal = sel.value || '';
+      sel.innerHTML = '<option value="">Active (Hide Completed)</option><option value="__ALL__">All Statuses</option>';
+      appData.refs.statuses.forEach(st => {
+        if (String(st).trim().toLowerCase() === 'completed') return;
+        const opt = document.createElement('option');
+        opt.value = st;
+        opt.textContent = st;
+        sel.appendChild(opt);
+      });
+      if (Array.from(sel.options).some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+      } else {
+        sel.value = '';
+      }
+    }
+
     function initSelectors() {
       const defaultPriority = matchOptionCaseInsensitive(appData.refs.priorities, 'Medium') || appData.refs.priorities[0] || 'Medium';
       populateSelect(el('prioritySelect'), appData.refs.priorities, defaultPriority);
@@ -977,7 +1007,7 @@
       populateSelect(el('filterProjectPriority'), appData.refs.priorities, '', 'All Priorities');
       populateSelect(el('filterProjectStatus'), appData.refs.statuses, '', 'All Statuses');
       populateSelect(el('filterTaskPriority'), appData.refs.priorities, '', 'All Priorities');
-      populateSelect(el('filterTaskStatus'), appData.refs.statuses, '', 'All Statuses');
+      initTaskStatusFilter();
     }
 
     function setDrawerOpen(open) {
@@ -1129,21 +1159,25 @@
       const selectedSt = el('filterTaskStatus').value;
 
       const tasks = (st && st.tasks) ? st.tasks.filter(t => {
+        if (selectedSt === '') {
+          if (String(t.status || '').trim().toLowerCase() === 'completed') return false;
+        } else if (selectedSt !== '__ALL__') {
+          if (t.status !== selectedSt) return false;
+        }
         if (selectedProjKey && normalizeKey(t.projectName) !== selectedProjKey) return false;
         if (selectedPri && t.priority !== selectedPri) return false;
-        if (selectedSt && t.status !== selectedSt) return false;
         return true;
       }) : [];
 
       if (tasks.length === 0) {
-        listEl.innerHTML = '<div class="meta">No tasks in your current scope.</div>';
+        listEl.innerHTML = '<div class="meta">No active tasks to display.</div>';
         return;
       }
 
       listEl.innerHTML = tasks.map(t => {
         const isSub = Boolean(t.subtaskName);
         const title = t.subtaskName ? `${t.taskName} → ${t.subtaskName}` : t.taskName;
-        const canComplete = t.status !== 'Completed';
+        const canComplete = String(t.status || '').trim().toLowerCase() !== 'completed';
         return `
           <div class="task-item ${isSub ? 'subtask' : ''}" onclick="openEditTaskModal('${t.taskId}')">
             <div class="task-top">
@@ -1380,7 +1414,7 @@
           renderWorkspace();
           showToast(res.result && res.result.spawnedRecurringTaskId
             ? 'Completed & created next recurring task'
-            : 'Updated Completed status in Sheet');
+            : 'Completed & hidden from active list');
         } else {
           showToast('Error: ' + (res.error || 'Update failed'));
           setBusyStatus(false);
