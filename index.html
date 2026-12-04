@@ -26,7 +26,7 @@
       --warn-soft: #fffbeb;
       --ok: #16a34a;
       --ok-soft: #f0fdf4;
-      --radius: 14px;
+      --radius: 12px;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -54,14 +54,14 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
-      padding-bottom: 56px;
+      line-height: 1.4;
+      padding-bottom: 48px;
     }
 
     .container {
       max-width: 1080px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 12px 14px;
     }
 
     .topbar {
@@ -69,12 +69,12 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 12px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
     }
 
     .brand-row {
@@ -84,23 +84,24 @@
     }
 
     .hamburger-btn {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 19px;
-      border-radius: 10px;
+      font-size: 17px;
+      border-radius: 9px;
+      padding: 0;
     }
 
     .brand h1 {
       margin: 0;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
     }
 
     .brand .sub {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
     }
 
@@ -118,16 +119,16 @@
       top: 0;
       left: 0;
       bottom: 0;
-      width: 280px;
+      width: 264px;
       background: var(--surface);
       border-right: 1px solid var(--border);
-      padding: 18px 16px;
+      padding: 16px 14px;
       z-index: 70;
       transform: translateX(-100%);
       transition: transform 0.2s ease;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
     .drawer.open { transform: translateX(0); }
 
@@ -136,7 +137,7 @@
       align-items: center;
       justify-content: space-between;
       font-weight: 700;
-      font-size: 15px;
+      font-size: 14px;
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
     }
@@ -144,10 +145,11 @@
     .drawer-tab {
       width: 100%;
       text-align: left;
-      padding: 10px 12px;
+      padding: 9px 12px;
       border-radius: 10px;
       background: var(--surface-2);
       border: 1px solid var(--border);
+      font-size: 13px;
     }
     .drawer-tab.active {
       background: var(--accent);
@@ -160,20 +162,20 @@
       top: 0;
       z-index: 30;
       background: var(--bg);
-      padding-top: 4px;
-      padding-bottom: 10px;
+      padding-top: 2px;
+      padding-bottom: 8px;
     }
 
     .auth-card {
-      max-width: 440px;
+      max-width: 420px;
       margin: 56px auto;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 24px;
+      padding: 22px;
     }
 
-    .auth-card h2 { margin: 0 0 8px; font-size: 19px; }
+    .auth-card h2 { margin: 0 0 8px; font-size: 18px; }
     .auth-card p { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
 
     select, input, textarea, button {
@@ -184,8 +186,9 @@
     select, input, textarea {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 13px;
       outline: none;
       width: 100%;
     }
@@ -197,8 +200,9 @@
     button {
       border: 1px solid var(--border);
       background: var(--surface-2);
-      border-radius: 10px;
-      padding: 8px 12px;
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 13px;
       cursor: pointer;
       font-weight: 600;
       white-space: nowrap;
@@ -211,29 +215,43 @@
     }
 
     button.sm {
-      padding: 5px 9px;
-      font-size: 12px;
+      padding: 4px 8px;
+      font-size: 11px;
     }
 
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-    }
-
-    @media (max-width: 720px) {
-      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      gap: 8px;
     }
 
     .kpi {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 14px;
+      border-radius: 10px;
+      padding: 7px 10px;
+      min-width: 0;
     }
 
-    .kpi .label { font-size: 12px; color: var(--muted); }
-    .kpi .val { font-size: 24px; font-weight: 800; margin-top: 2px; }
+    .kpi .label {
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi .val {
+      font-size: 17px;
+      font-weight: 800;
+      margin-top: 1px;
+      line-height: 1.2;
+    }
+    @media (max-width: 600px) {
+      .kpi { padding: 6px 8px; }
+      .kpi .label { font-size: 10px; }
+      .kpi .val { font-size: 15px; }
+    }
+
     .kpi.danger .val { color: var(--danger); }
     .kpi.warn .val { color: var(--warn); }
     .kpi.accent .val { color: var(--accent); }
@@ -241,8 +259,8 @@
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1.25fr;
-      gap: 16px;
-      margin-bottom: 16px;
+      gap: 14px;
+      margin-bottom: 14px;
     }
 
     @media (max-width: 860px) {
@@ -253,8 +271,8 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px;
-      margin-bottom: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
     }
 
     .card-header-row {
@@ -263,32 +281,40 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .card h2 {
       margin: 0;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
     }
 
     .filter-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
     }
 
     .filter-bar select {
       width: auto;
-      min-width: 135px;
-      padding: 6px 10px;
+      min-width: 120px;
+      padding: 5px 8px;
       font-size: 12px;
     }
 
     .proj-item {
-      padding: 10px 0;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
       border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .proj-item:hover {
+      background: var(--surface-2);
+      border-color: var(--border);
     }
     .proj-item:last-child { border-bottom: none; }
 
@@ -297,14 +323,14 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       font-size: 13px;
       font-weight: 600;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     .bar-bg {
-      height: 8px;
+      height: 7px;
       background: var(--surface-2);
       border-radius: 999px;
       overflow: hidden;
@@ -320,7 +346,7 @@
     .form-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
+      gap: 9px;
     }
 
     @media (max-width: 600px) {
@@ -341,27 +367,33 @@
     .repeat-box {
       background: var(--accent-soft);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      margin-top: 6px;
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 4px;
       display: none;
     }
     .repeat-box.active { display: block; }
 
-    .task-list { display: flex; flex-direction: column; gap: 10px; }
+    .task-list { display: flex; flex-direction: column; gap: 8px; }
 
     .task-item {
       border: 1px solid var(--border);
       background: var(--surface);
-      border-radius: 12px;
-      padding: 12px;
+      border-radius: 10px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .task-item:hover {
+      border-color: var(--accent);
+      background: var(--surface-2);
     }
 
     .task-item.subtask {
-      margin-left: 20px;
+      margin-left: 18px;
       background: var(--surface-2);
     }
 
@@ -376,7 +408,7 @@
     .badge {
       font-size: 11px;
       font-weight: 700;
-      padding: 3px 8px;
+      padding: 2px 8px;
       border-radius: 999px;
       background: var(--surface-2);
     }
@@ -394,17 +426,17 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
     }
     .modal-backdrop.open { display: flex; }
 
     .modal-box {
       width: 100%;
-      max-width: 540px;
+      max-width: 520px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
+      padding: 16px;
       max-height: 90vh;
       overflow-y: auto;
     }
@@ -454,10 +486,10 @@
           <div class="sub" id="syncStatus">Connecting to Google Sheets...</div>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <span id="currentUserBadge" class="badge"></span>
-        <button id="refreshBtn" type="button">Refresh</button>
-        <button id="logoutBtn" type="button">Sign out</button>
+        <button id="refreshBtn" type="button" class="sm">Refresh</button>
+        <button id="logoutBtn" type="button" class="sm">Sign out</button>
       </div>
     </div>
 
@@ -467,7 +499,7 @@
 
     <div id="projectSection" class="card">
       <div class="card-header-row">
-        <h2>Project Completion (%)</h2>
+        <h2>Project Completion (%) <span class="meta" style="font-weight:400;">• Click project to edit</span></h2>
         <div class="filter-bar">
           <select id="filterProjectPriority">
             <option value="">All Priorities</option>
@@ -511,8 +543,8 @@
         <form id="taskForm" class="form-grid">
           <div class="field">
             <label>Project name</label>
-            <input type="text" id="taskProjectInput" list="projectDatalist" placeholder="Select or type project" />
-            <datalist id="projectDatalist"></datalist>
+            <select id="taskProjectSelect"></select>
+            <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
           </div>
           <div class="field">
             <label>Assignee name</label>
@@ -579,7 +611,7 @@
 
     <div id="taskSection" class="card">
       <div class="card-header-row">
-        <h2>Authorized Tasks & Subtasks</h2>
+        <h2>Authorized Tasks & Subtasks <span class="meta" style="font-weight:400;">• Click task to edit</span></h2>
         <div class="filter-bar">
           <select id="filterProjectSelect">
             <option value="">All Projects</option>
@@ -732,21 +764,63 @@
         opt.textContent = item;
         selectEl.appendChild(opt);
       });
-      if (defaultVal !== undefined && defaultVal !== null) {
+      if (defaultVal !== undefined && defaultVal !== null && items.includes(defaultVal)) {
         selectEl.value = defaultVal;
       }
+    }
+
+    function getLoggedInMemberName() {
+      const members = (appData.state && appData.state.members) || [];
+      const userObj = (appData.state && appData.state.user) || {};
+      const matched = members.find(m => m.email && m.email.toLowerCase() === appData.currentEmail.toLowerCase());
+      return (matched && matched.name) || userObj.name || '';
     }
 
     function populateMemberSelects() {
       const members = (appData.state && appData.state.members) || [];
       const names = members.map(m => m.name).filter(Boolean);
-      const currentUserObj = members.find(m => m.email.toLowerCase() === appData.currentEmail.toLowerCase());
-      const defaultOwnerName = (currentUserObj && currentUserObj.name) || (appData.state && appData.state.user && appData.state.user.name) || '';
+      const defaultOwnerName = getLoggedInMemberName() || names[0] || '';
 
       populateSelect(el('projOwnerSelect'), names, defaultOwnerName);
-      populateSelect(el('assigneeSelect'), names, names[0] || defaultOwnerName);
+      populateSelect(el('assigneeSelect'), names, defaultOwnerName || names[0] || '');
       populateSelect(el('editOwnerSelect'), names, defaultOwnerName);
-      populateSelect(el('editAssigneeSelect'), names, names[0] || defaultOwnerName);
+      populateSelect(el('editAssigneeSelect'), names, defaultOwnerName || names[0] || '');
+    }
+
+    function populateTaskProjectSelect(projects) {
+      const projSelect = el('taskProjectSelect');
+      const prevVal = projSelect.value;
+      projSelect.innerHTML = '';
+
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = '-- Select project --';
+      projSelect.appendChild(emptyOpt);
+
+      projects.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.projectName;
+        opt.textContent = p.projectName;
+        projSelect.appendChild(opt);
+      });
+
+      const customOpt = document.createElement('option');
+      customOpt.value = '__NEW_PROJECT__';
+      customOpt.textContent = '+ New project name...';
+      projSelect.appendChild(customOpt);
+
+      if (prevVal && Array.from(projSelect.options).some(o => o.value === prevVal)) {
+        projSelect.value = prevVal;
+      } else {
+        projSelect.value = '';
+      }
+      syncCustomProjectInput();
+    }
+
+    function syncCustomProjectInput() {
+      const isNew = el('taskProjectSelect').value === '__NEW_PROJECT__';
+      el('taskProjectCustomInput').style.display = isNew ? 'block' : 'none';
+      if (!isNew) el('taskProjectCustomInput').value = '';
     }
 
     function initSelectors() {
@@ -779,7 +853,6 @@
 
     function renderStickyDashboard() {
       const dash = (appData.state && appData.state.dashboard) || {};
-      const tasks = (appData.state && appData.state.tasks) || [];
       const projects = dash.projects || [];
       const grid = el('dashboardKpiGrid');
 
@@ -793,26 +866,26 @@
 
         grid.innerHTML = `
           <div class="kpi warn">
-            <div class="label">Project Dashboard • Active</div>
+            <div class="label">Proj • Active</div>
             <div class="val">${activeProjects}</div>
           </div>
           <div class="kpi accent">
-            <div class="label">Avg Completion</div>
+            <div class="label">Proj • Avg %</div>
             <div class="val">${avgPct}%</div>
           </div>
           <div class="kpi">
-            <div class="label">Completed Projects</div>
+            <div class="label">Proj • Done</div>
             <div class="val">${completedProjects}/${totalProjects}</div>
           </div>
           <div class="kpi danger">
-            <div class="label">Priority Tasks</div>
+            <div class="label">Priority</div>
             <div class="val">${dash.pendingPriority ?? 0}</div>
           </div>
         `;
       } else {
         grid.innerHTML = `
           <div class="kpi warn">
-            <div class="label">Task Dashboard • Priority</div>
+            <div class="label">Priority</div>
             <div class="val">${dash.pendingPriority ?? 0}</div>
           </div>
           <div class="kpi accent">
@@ -852,28 +925,23 @@
       if (!st || !st.user) return;
       showAppView();
 
-      el('currentUserBadge').textContent = `${st.user.name || st.user.email} (${st.user.email})`;
+      el('currentUserBadge').textContent = `${st.user.name || st.user.email}`;
       populateMemberSelects();
       renderStickyDashboard();
 
       const dash = st.dashboard || {};
       const allProjects = dash.projects || [];
+      populateTaskProjectSelect(allProjects);
+
       const projContainer = el('projectProgressList');
-      const datalist = el('projectDatalist');
       const filterProj = el('filterProjectSelect');
       const currentFilterVal = filterProj.value;
 
       const priFilter = el('filterProjectPriority').value;
       const stFilter = el('filterProjectStatus').value;
 
-      datalist.innerHTML = '';
       filterProj.innerHTML = '<option value="">All Projects</option>';
-
       allProjects.forEach(p => {
-        const opt1 = document.createElement('option');
-        opt1.value = p.projectName;
-        datalist.appendChild(opt1);
-
         const opt2 = document.createElement('option');
         opt2.value = p.projectName;
         opt2.textContent = p.projectName;
@@ -891,7 +959,7 @@
         projContainer.innerHTML = '<div class="meta">No project data matches the filter.</div>';
       } else {
         projContainer.innerHTML = filteredProjects.map(p => `
-          <div class="proj-item">
+          <div class="proj-item" onclick="openEditProjectModal('${encodeURIComponent(p.projectName)}')">
             <div class="proj-head">
               <div>
                 <span>${p.projectName}</span>
@@ -900,7 +968,6 @@
               <div style="display:flex;align-items:center;gap:8px;">
                 <span class="badge ${p.status || ''}">${p.status || 'Active'}</span>
                 <span>${p.completionPct}% (${p.completed}/${p.total})</span>
-                <button type="button" class="sm" onclick="openEditProjectModal('${encodeURIComponent(p.projectName)}')">Edit</button>
               </div>
             </div>
             <div class="bar-bg"><div class="bar-fill" style="width:${p.completionPct}%"></div></div>
@@ -936,16 +1003,15 @@
         const title = t.subtaskName ? `${t.taskName} → ${t.subtaskName}` : t.taskName;
         const canComplete = t.status !== 'Completed';
         return `
-          <div class="task-item ${isSub ? 'subtask' : ''}">
+          <div class="task-item ${isSub ? 'subtask' : ''}" onclick="openEditTaskModal('${t.taskId}')">
             <div class="task-top">
               <div>
                 <strong>${t.taskId || ''}</strong> • <span>${title}</span>
                 ${isSub ? `<span class="badge">Subtask</span>` : ''}
               </div>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;" onclick="event.stopPropagation()">
                 <span class="badge ${t.priority}">${t.priority}</span>
                 <span class="badge ${t.status}">${t.status}</span>
-                <button type="button" class="sm" onclick="openEditTaskModal('${t.taskId}')">Edit</button>
                 ${canComplete ? `<button type="button" class="sm" onclick="markCompleted('${t.taskId}')">Complete</button>` : ''}
               </div>
             </div>
@@ -972,7 +1038,7 @@
       el('editModalTitle').textContent = `Edit Project: ${proj.projectName}`;
 
       el('editProjectNameInput').value = proj.projectName;
-      el('editOwnerSelect').value = proj.projectOwner || '';
+      el('editOwnerSelect').value = proj.projectOwner || getLoggedInMemberName() || '';
       el('editDeadlineInput').value = toDatetimeLocalValue(proj.deadline);
       el('editPrioritySelect').value = proj.priority || 'Medium';
       el('editStatusSelect').value = proj.status || 'Not Started';
@@ -1019,6 +1085,9 @@
 
     el('closeEditModalBtn').addEventListener('click', closeEditModal);
     el('cancelEditBtn').addEventListener('click', closeEditModal);
+    el('editModalBackdrop').addEventListener('click', (e) => {
+      if (e.target === el('editModalBackdrop')) closeEditModal();
+    });
 
     el('editForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1129,6 +1198,8 @@
       `;
       el('subtaskInputsContainer').appendChild(row);
     });
+
+    el('taskProjectSelect').addEventListener('change', syncCustomProjectInput);
 
     function syncRepeatMenuVisibility() {
       const hasDeadline = Boolean(el('deadlineInput').value);
@@ -1243,6 +1314,11 @@
 
     el('taskForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const selProj = el('taskProjectSelect').value;
+      const chosenProject = selProj === '__NEW_PROJECT__'
+        ? el('taskProjectCustomInput').value.trim()
+        : selProj.trim();
+
       const deadlineFormatted = toDdMmYyyyHhMm(el('deadlineInput').value);
       const repeatMode = deadlineFormatted ? el('repeatModeSelect').value : 'Never';
       const subtasks = Array.from(document.querySelectorAll('#subtaskInputsContainer .subtask-input'))
@@ -1253,7 +1329,7 @@
         action: 'createTask',
         actorEmail: appData.currentEmail,
         task: {
-          projectName: el('taskProjectInput').value.trim(),
+          projectName: chosenProject,
           taskName: el('taskNameInput').value.trim(),
           subtasks: subtasks,
           assigneeName: el('assigneeSelect').value,
@@ -1274,6 +1350,7 @@
         el('taskForm').reset();
         el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
         populateMemberSelects();
+        syncCustomProjectInput();
         syncRepeatMenuVisibility();
         showToast(`Saved ${res.result.taskId} to Google Sheets`);
       } else {
