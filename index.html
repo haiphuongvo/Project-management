@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Task & Project" />
   <title>Project & Task Hub</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -98,15 +99,15 @@
 
     .auth-card {
       max-width: 440px;
-      margin: 48px auto;
+      margin: 56px auto;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 22px;
+      padding: 24px;
     }
 
-    .auth-card h2 { margin: 0 0 6px; font-size: 18px; }
-    .auth-card p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    .auth-card h2 { margin: 0 0 8px; font-size: 19px; }
+    .auth-card p { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
 
     select, input, textarea, button {
       font: inherit;
@@ -140,11 +141,6 @@
       background: var(--accent);
       border-color: var(--accent);
       color: #fff;
-    }
-
-    button:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
     }
 
     .kpi-grid {
@@ -303,16 +299,10 @@
 <body>
   <div id="loginScreen" class="container">
     <div class="auth-card">
-      <h2>Sign in with Email</h2>
-      <p>Enter your registered team email to access your authorized projects and tasks.</p>
-      <form id="loginForm" style="display:flex;flex-direction:column;gap:12px;">
-        <div class="field">
-          <label for="loginEmailInput">Email address</label>
-          <input type="email" id="loginEmailInput" required placeholder="name@example.com" autocomplete="email" />
-        </div>
-        <div id="loginError" class="meta" style="color:var(--danger);display:none;"></div>
-        <button type="submit" class="primary">Continue</button>
-      </form>
+      <h2>Sign in with Google</h2>
+      <p>Choose your Google Account to sign in and view your authorized projects and tasks.</p>
+      <div id="googleBtnContainer" style="display:flex;justify-content:center;margin:16px 0;"></div>
+      <div id="loginError" class="meta" style="color:var(--danger);display:none;text-align:center;"></div>
     </div>
   </div>
 
@@ -464,6 +454,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxgtuG8COgGwIii0stwQBfV0H8nTdnOyYy78HUbk1zUtBSTjbtpPM6v7GhOnvkWRk8-/exec';
+    const GOOGLE_CLIENT_ID = '1059955258044-gqdurbpju8c7dto3l8fq3ogisnieeo0k.apps.googleusercontent.com';
 
     let appData = {
       refs: {
@@ -676,35 +667,56 @@
       el('customRepeatFields').style.display = el('repeatModeSelect').value === 'Custom' ? 'block' : 'none';
     }
 
+    async function handleGoogleCredentialResponse(response) {
+      try {
+        const res = await apiGet({
+          action: 'authGoogle',
+          credential: response.credential
+        });
+        if (!res.ok || !res.state) {
+          showAuthView(res.error || 'Google sign-in failed.');
+          return;
+        }
+        const verifiedEmail = String(res.email || res.state.user.email || '').trim().toLowerCase();
+        appData.currentEmail = verifiedEmail;
+        appData.state = res.state;
+        sessionStorage.setItem('pms_verified_email', verifiedEmail);
+        el('loginError').style.display = 'none';
+        renderWorkspace();
+        showToast('Signed in with Google');
+      } catch (err) {
+        showAuthView('Sign-in error: ' + err.message);
+      }
+    }
+
+    function initGoogleButton() {
+      if (window.google && google.accounts && google.accounts.id) {
+        google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: handleGoogleCredentialResponse
+        });
+        google.accounts.id.renderButton(el('googleBtnContainer'), {
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          width: 320
+        });
+      }
+    }
+
     el('deadlineInput').addEventListener('change', syncRepeatMenuVisibility);
     el('repeatModeSelect').addEventListener('change', syncRepeatMenuVisibility);
     el('filterProjectSelect').addEventListener('change', renderTaskList);
 
-    el('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = el('loginEmailInput').value.trim().toLowerCase();
-      if (!email) return;
-
-      const res = await apiGet({ action: 'login', email });
-      if (!res.ok || !res.state) {
-        showAuthView(res.error || 'Unable to sign in with this email.');
-        return;
-      }
-
-      appData.currentEmail = email;
-      appData.state = res.state;
-      localStorage.setItem('pms_auth_email', email);
-      el('loginError').style.display = 'none';
-      renderWorkspace();
-      showToast('Signed in successfully');
-    });
-
     el('logoutBtn').addEventListener('click', () => {
       appData.currentEmail = '';
       appData.state = null;
-      localStorage.removeItem('pms_auth_email');
-      el('loginEmailInput').value = '';
+      sessionStorage.removeItem('pms_verified_email');
+      if (window.google && google.accounts && google.accounts.id) {
+        google.accounts.id.disableAutoSelect();
+      }
       showAuthView('');
+      initGoogleButton();
     });
 
     el('refreshBtn').addEventListener('click', async () => {
@@ -780,7 +792,7 @@
     });
 
     (async function bootstrap() {
-      const savedEmail = (localStorage.getItem('pms_auth_email') || '').trim().toLowerCase();
+      const savedEmail = (sessionStorage.getItem('pms_verified_email') || '').trim().toLowerCase();
       const res = await apiGet({ action: 'bootstrap', email: savedEmail });
       if (res.ok && res.refs) {
         appData.refs = { ...appData.refs, ...res.refs };
@@ -795,6 +807,8 @@
         showAuthView('');
       }
     })();
+
+    window.addEventListener('load', initGoogleButton);
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
