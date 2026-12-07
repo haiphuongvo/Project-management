@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="Project & Task management" />
   <title>Project & Task management</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -103,6 +104,29 @@
     .brand .sub {
       font-size: 11px;
       color: var(--muted);
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 7px;
+      font-weight: 600;
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: #fff;
     }
 
     .drawer-backdrop {
@@ -545,6 +569,11 @@
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <div class="mode-switch" role="group" aria-label="Workspace mode">
+          <button id="modeWorkBtn" type="button" class="mode-btn active">Work (Sheet)</button>
+          <button id="modePersonalBtn" type="button" class="mode-btn">Personal (Local)</button>
+        </div>
+        <button id="exportPersonalExcelBtn" type="button" class="sm" style="display:none;">Backup Excel (.xlsx)</button>
         <span id="currentUserBadge" class="badge"></span>
         <button id="refreshBtn" type="button" class="sm">Refresh</button>
         <button id="logoutBtn" type="button" class="sm">Sign out</button>
@@ -682,7 +711,7 @@
 
     <div id="taskSection" class="card">
       <div class="card-header-row">
-        <h2>Authorized Tasks & Subtasks <span class="meta" style="font-weight:400;">• Click task to edit</span></h2>
+        <h2 id="taskSectionHeading">Authorized Tasks & Subtasks <span class="meta" style="font-weight:400;">• Click task to edit</span></h2>
         <div class="filter-bar">
           <select id="filterProjectSelect">
             <option value="">All Projects</option>
@@ -776,9 +805,12 @@
         statuses: ['Not Started', 'In Progress', 'Completed', 'On Hold']
       },
       currentEmail: '',
+      workspaceMode: 'work',
       activeTab: 'project',
       selectedProjOwners: [],
       selectedEditOwners: [],
+      workState: null,
+      personalStore: null,
       state: null
     };
 
@@ -791,7 +823,249 @@
       setTimeout(() => t.classList.remove('show'), 3000);
     }
 
+    function isPersonalMode() {
+      return appData.workspaceMode === 'personal';
+    }
+
+    function getPersonalStorageKey(email) {
+      return `pms_personal_v1_${String(email || 'default').trim().toLowerCase()}`;
+    }
+
+    function formatNowDdMmYyyyHhMm() {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    }
+
+    function parseDdMmYyyyHhMm(str) {
+      if (!str) return null;
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/.exec(String(str).trim());
+      if (!m) return null;
+      return new Date(
+        Number(m[3]),
+        Number(m[2]) - 1,
+        Number(m[1]),
+        Number(m[4] || 0),
+        Number(m[5] || 0),
+        0,
+        0
+      );
+    }
+
+    function formatDateDdMmYyyyHhMm(d) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function computeNextDeadlineStr(currentDeadlineStr, repeatMode, repeatInterval, repeatUnit) {
+      if (!repeatMode || repeatMode === 'Never') return '';
+      const baseDate = parseDdMmYyyyHhMm(currentDeadlineStr) || new Date();
+      const next = new Date(baseDate.getTime());
+      const interval = Math.max(1, Number(repeatInterval) || 1);
+
+      if (repeatMode === 'Hourly') next.setHours(next.getHours() + 1);
+      else if (repeatMode === 'Daily') next.setDate(next.getDate() + 1);
+      else if (repeatMode === 'Monthly') next.setMonth(next.getMonth() + 1);
+      else if (repeatMode === 'Yearly') next.setFullYear(next.getFullYear() + 1);
+      else if (repeatMode === 'Custom') {
+        const u = String(repeatUnit || 'Day').toLowerCase();
+        if (u.startsWith('hour')) next.setHours(next.getHours() + interval);
+        else if (u.startsWith('month')) next.setMonth(next.getMonth() + interval);
+        else if (u.startsWith('year')) next.setFullYear(next.getFullYear() + interval);
+        else next.setDate(next.getDate() + interval);
+      }
+      return formatDateDdMmYyyyHhMm(next);
+    }
+
+    function loadPersonalStore(email) {
+      const key = getPersonalStorageKey(email);
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.projectsMeta) && Array.isArray(parsed.tasks)) {
+            return parsed;
+          }
+        }
+      } catch (_) {}
+      return { projectsMeta: [], tasks: [] };
+    }
+
+    function savePersonalStore() {
+      if (!appData.personalStore) return;
+      const key = getPersonalStorageKey(appData.currentEmail);
+      localStorage.setItem(key, JSON.stringify(appData.personalStore));
+    }
+
+    function buildPersonalState() {
+      if (!appData.personalStore) {
+        appData.personalStore = loadPersonalStore(appData.currentEmail);
+      }
+      const store = appData.personalStore;
+      const workUser = (appData.workState && appData.workState.user) || {
+        name: appData.currentEmail || 'Personal User',
+        email: appData.currentEmail || ''
+      };
+
+      const projectMap = new Map();
+      (store.projectsMeta || []).forEach(pm => {
+        const key = normalizeKey(pm.projectName);
+        if (!key) return;
+        projectMap.set(key, {
+          projectName: pm.projectName,
+          projectOwner: pm.projectOwner || workUser.name || workUser.email,
+          deadline: pm.deadline || '',
+          priority: pm.priority || 'Medium',
+          status: pm.status || 'Not Started',
+          completed: 0,
+          total: 0,
+          completionPct: 0
+        });
+      });
+
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+      let pendingPriority = 0;
+      let todayCount = 0;
+      let overdueCount = 0;
+      let futureCount = 0;
+
+      (store.tasks || []).forEach(t => {
+        const pKey = normalizeKey(t.projectName);
+        if (pKey) {
+          if (!projectMap.has(pKey)) {
+            projectMap.set(pKey, {
+              projectName: t.projectName,
+              projectOwner: t.assigneeName || workUser.name || workUser.email,
+              deadline: t.deadline || '',
+              priority: t.priority || 'Medium',
+              status: t.status || 'Not Started',
+              completed: 0,
+              total: 0,
+              completionPct: 0
+            });
+          }
+          const pObj = projectMap.get(pKey);
+          pObj.total += 1;
+          if (String(t.status || '').trim().toLowerCase() === 'completed') {
+            pObj.completed += 1;
+          }
+          if (!pObj.deadline && t.deadline) pObj.deadline = t.deadline;
+        }
+
+        const isDone = String(t.status || '').trim().toLowerCase() === 'completed';
+        if (!isDone) {
+          const pri = String(t.priority || '').toLowerCase();
+          if (pri === 'urgent' || pri === 'high') pendingPriority += 1;
+
+          const dl = parseDdMmYyyyHhMm(t.deadline);
+          if (dl) {
+            const dlKey = `${dl.getFullYear()}-${dl.getMonth()}-${dl.getDate()}`;
+            const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+            if (dlKey === todayStr) todayCount += 1;
+            else if (dl < startToday) overdueCount += 1;
+            else if (dl > endToday) futureCount += 1;
+          }
+        }
+      });
+
+      const projects = Array.from(projectMap.values()).map(p => ({
+        ...p,
+        completionPct: p.total > 0 ? Math.round((p.completed / p.total) * 1000) / 10 : 0
+      }));
+
+      return {
+        user: workUser,
+        members: (appData.workState && appData.workState.members) || [],
+        tasks: [...(store.tasks || [])],
+        dashboard: {
+          generatedAt: 'Local Personal (' + formatNowDdMmYyyyHhMm() + ')',
+          projects,
+          pendingPriority,
+          today: todayCount,
+          overdue: overdueCount,
+          future: futureCount
+        }
+      };
+    }
+
+    function syncActiveStateByMode() {
+      if (isPersonalMode()) {
+        appData.state = buildPersonalState();
+      } else {
+        appData.state = appData.workState;
+      }
+      updateModeUiLabels();
+    }
+
+    function updateModeUiLabels() {
+      const personal = isPersonalMode();
+      el('modeWorkBtn').classList.toggle('active', !personal);
+      el('modePersonalBtn').classList.toggle('active', personal);
+      el('exportPersonalExcelBtn').style.display = personal ? 'inline-block' : 'none';
+      el('refreshBtn').style.display = personal ? 'none' : 'inline-block';
+
+      el('projSubmitBtn').textContent = personal
+        ? 'Create Personal Project (Local Only)'
+        : 'Create Project & Sync Sheet';
+      el('taskSubmitBtn').textContent = personal
+        ? 'Save Personal Task (Local Only)'
+        : 'Save Task to Google Sheets';
+      el('taskSectionHeading').innerHTML = personal
+        ? 'Personal Tasks & Subtasks <span class="meta" style="font-weight:400;">• Local backup only • Click task to edit</span>'
+        : 'Authorized Tasks & Subtasks <span class="meta" style="font-weight:400;">• Click task to edit</span>';
+    }
+
+    function exportPersonalToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library not loaded yet');
+        return;
+      }
+      const st = buildPersonalState();
+      const projRows = (st.dashboard.projects || []).map(p => ({
+        ProjectName: p.projectName,
+        ProjectOwner: p.projectOwner,
+        Deadline: p.deadline,
+        Priority: p.priority,
+        Status: p.status,
+        CompletedTasks: p.completed,
+        TotalTasks: p.total,
+        CompletionPct: p.completionPct
+      }));
+      const taskRows = (st.tasks || []).map(t => ({
+        TaskId: t.taskId,
+        ProjectName: t.projectName,
+        TaskName: t.taskName,
+        SubtaskName: t.subtaskName || '',
+        AssigneeName: t.assigneeName || '',
+        Priority: t.priority || '',
+        Status: t.status || '',
+        Deadline: t.deadline || '',
+        CompleteDate: t.completeDate || '',
+        RepeatMode: t.repeatMode || 'Never',
+        RepeatInterval: t.repeatInterval || '',
+        RepeatUnit: t.repeatUnit || '',
+        NextDeadline: t.nextDeadline || '',
+        Remark: t.remark || ''
+      }));
+
+      const wb = XLSX.utils.book_new();
+      const wsProjects = XLSX.utils.json_to_sheet(projRows.length ? projRows : [{ Note: 'No personal projects' }]);
+      const wsTasks = XLSX.utils.json_to_sheet(taskRows.length ? taskRows : [{ Note: 'No personal tasks' }]);
+      XLSX.utils.book_append_sheet(wb, wsProjects, 'Projects');
+      XLSX.utils.book_append_sheet(wb, wsTasks, 'Tasks');
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `Personal_Projects_Tasks_${stamp}.xlsx`);
+      showToast('Exported personal Excel backup');
+    }
+
     function setBusyStatus(isBusy, label) {
+      if (isPersonalMode()) {
+        el('syncStatus').textContent = label || 'Personal Mode • Local only (Not synced to Sheet)';
+        return;
+      }
       if (isBusy) {
         el('syncStatus').textContent = label || 'Saving...';
       } else if (appData.state && appData.state.dashboard) {
@@ -1093,6 +1367,7 @@
     }
 
     function renderWorkspace() {
+      syncActiveStateByMode();
       const st = appData.state;
       if (!st || !st.user) return;
       showAppView();
@@ -1319,7 +1594,31 @@
           const newPriority = el('editPrioritySelect').value;
           const newStatus = el('editStatusSelect').value;
 
-          const matchingTasks = ((appData.state && appData.state.tasks) || []).filter(
+          if (isPersonalMode()) {
+            const store = appData.personalStore;
+            const meta = (store.projectsMeta || []).find(m => normalizeKey(m.projectName) === origKey);
+            if (meta) {
+              meta.projectName = newProjName || meta.projectName;
+              meta.projectOwner = newOwner;
+              meta.deadline = newDeadline || meta.deadline;
+              meta.priority = newPriority;
+              meta.status = newStatus;
+            }
+            (store.tasks || []).forEach(item => {
+              if (normalizeKey(item.projectName) === origKey) {
+                item.projectName = newProjName || item.projectName;
+                if (newDeadline) item.deadline = newDeadline;
+                item.priority = newPriority;
+              }
+            });
+            savePersonalStore();
+            closeEditModal();
+            renderWorkspace();
+            showToast('Updated personal project (local)');
+            return;
+          }
+
+          const matchingTasks = ((appData.workState && appData.workState.tasks) || []).filter(
             t => normalizeKey(t.projectName) === origKey
           );
 
@@ -1338,40 +1637,70 @@
             });
           }
           const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
-          if (stRes.ok && stRes.state) appData.state = stRes.state;
+          if (stRes.ok && stRes.state) appData.workState = stRes.state;
           closeEditModal();
           renderWorkspace();
           showToast('Project updated & synced');
         } else {
           const taskId = el('editTaskIdInput').value;
-          const now = new Date();
-          const pad = (n) => String(n).padStart(2, '0');
-          const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          const completeStr = formatNowDdMmYyyyHhMm();
           const newStatus = el('editStatusSelect').value;
           const editSubtasks = Array.from(document.querySelectorAll('#editSubtaskInputsContainer .edit-subtask-input'))
             .map(inp => inp.value.trim())
             .filter(Boolean);
 
+          const patch = {
+            projectName: el('editProjectNameInput').value.trim(),
+            taskName: el('editTaskNameInput').value.trim(),
+            subtaskName: editSubtasks[0] || '',
+            subtasks: editSubtasks,
+            assigneeName: el('editAssigneeSelect').value,
+            priority: el('editPrioritySelect').value,
+            status: newStatus,
+            completeDate: newStatus === 'Completed' ? completeStr : undefined,
+            deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
+            remark: el('editRemarkInput').value.trim()
+          };
+
+          if (isPersonalMode()) {
+            const store = appData.personalStore;
+            const target = (store.tasks || []).find(item => item.taskId === taskId);
+            if (target) {
+              Object.assign(target, patch);
+              if (newStatus === 'Completed' && target.repeatMode && target.repeatMode !== 'Never') {
+                const nextDl = computeNextDeadlineStr(
+                  target.deadline || completeStr,
+                  target.repeatMode,
+                  target.repeatInterval,
+                  target.repeatUnit
+                );
+                target.nextDeadline = nextDl;
+                store.tasks.unshift({
+                  ...target,
+                  taskId: 'PTASK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                  status: 'Not Started',
+                  completeDate: '',
+                  deadline: nextDl,
+                  nextDeadline: ''
+                });
+              }
+              savePersonalStore();
+            }
+            closeEditModal();
+            renderWorkspace();
+            showToast('Saved personal task (local)');
+            return;
+          }
+
           const res = await apiPost({
             action: 'updateTask',
             actorEmail: appData.currentEmail,
             taskId: taskId,
-            patch: {
-              projectName: el('editProjectNameInput').value.trim(),
-              taskName: el('editTaskNameInput').value.trim(),
-              subtaskName: editSubtasks[0] || '',
-              subtasks: editSubtasks,
-              assigneeName: el('editAssigneeSelect').value,
-              priority: el('editPrioritySelect').value,
-              status: newStatus,
-              completeDate: newStatus === 'Completed' ? completeStr : undefined,
-              deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
-              remark: el('editRemarkInput').value.trim()
-            }
+            patch
           });
 
           if (res.ok) {
-            appData.state = res.state;
+            appData.workState = res.state;
             closeEditModal();
             renderWorkspace();
             showToast('Saved changes');
@@ -1394,11 +1723,43 @@
         btnEl.textContent = 'Saving...';
       }
       setBusyStatus(true, 'Saving completed status...');
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const completeStr = formatNowDdMmYyyyHhMm();
 
       try {
+        if (isPersonalMode()) {
+          const store = appData.personalStore;
+          const target = (store.tasks || []).find(item => item.taskId === taskId);
+          let spawnedId = '';
+          if (target) {
+            target.status = 'Completed';
+            target.completeDate = completeStr;
+            if (target.repeatMode && target.repeatMode !== 'Never') {
+              const nextDl = computeNextDeadlineStr(
+                target.deadline || completeStr,
+                target.repeatMode,
+                target.repeatInterval,
+                target.repeatUnit
+              );
+              target.nextDeadline = nextDl;
+              spawnedId = 'PTASK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+              store.tasks.unshift({
+                ...target,
+                taskId: spawnedId,
+                status: 'Not Started',
+                completeDate: '',
+                deadline: nextDl,
+                nextDeadline: ''
+              });
+            }
+            savePersonalStore();
+          }
+          renderWorkspace();
+          showToast(spawnedId
+            ? 'Completed & created next personal recurring task'
+            : 'Completed personal task (local)');
+          return;
+        }
+
         const res = await apiPost({
           action: 'updateTask',
           actorEmail: appData.currentEmail,
@@ -1410,7 +1771,7 @@
         });
 
         if (res.ok) {
-          appData.state = res.state;
+          appData.workState = res.state;
           renderWorkspace();
           showToast(res.result && res.result.spawnedRecurringTaskId
             ? 'Completed & created next recurring task'
@@ -1480,7 +1841,8 @@
         }
         const verifiedEmail = String(res.email || res.state.user.email || '').trim().toLowerCase();
         appData.currentEmail = verifiedEmail;
-        appData.state = res.state;
+        appData.workState = res.state;
+        appData.personalStore = loadPersonalStore(verifiedEmail);
         appData.selectedProjOwners = [];
         sessionStorage.setItem('pms_verified_email', verifiedEmail);
         el('loginError').style.display = 'none';
@@ -1506,6 +1868,20 @@
       }
     }
 
+    el('modeWorkBtn').addEventListener('click', () => {
+      appData.workspaceMode = 'work';
+      renderWorkspace();
+      showToast('Switched to Work (Google Sheet)');
+    });
+
+    el('modePersonalBtn').addEventListener('click', () => {
+      appData.workspaceMode = 'personal';
+      renderWorkspace();
+      showToast('Switched to Personal (Local only)');
+    });
+
+    el('exportPersonalExcelBtn').addEventListener('click', exportPersonalToExcel);
+
     el('openDrawerBtn').addEventListener('click', () => setDrawerOpen(true));
     el('closeDrawerBtn').addEventListener('click', () => setDrawerOpen(false));
     el('drawerBackdrop').addEventListener('click', () => setDrawerOpen(false));
@@ -1523,7 +1899,10 @@
 
     el('logoutBtn').addEventListener('click', () => {
       appData.currentEmail = '';
+      appData.workState = null;
+      appData.personalStore = null;
       appData.state = null;
+      appData.workspaceMode = 'work';
       appData.selectedProjOwners = [];
       sessionStorage.removeItem('pms_verified_email');
       if (window.google && google.accounts && google.accounts.id) {
@@ -1534,11 +1913,11 @@
     });
 
     el('refreshBtn').addEventListener('click', async () => {
-      if (!appData.currentEmail) return;
+      if (!appData.currentEmail || isPersonalMode()) return;
       setBusyStatus(true, 'Refreshing from Google Sheets...');
       const res = await apiGet({ action: 'state', email: appData.currentEmail });
       if (res.ok && res.state) {
-        appData.state = res.state;
+        appData.workState = res.state;
         renderWorkspace();
         showToast('Refreshed from Google Sheets');
       } else {
@@ -1561,6 +1940,42 @@
         const ownersStr = appData.selectedProjOwners.length > 0
           ? appData.selectedProjOwners.join(', ')
           : getLoggedInMemberName();
+        const deadlineFormatted = toDdMmYyyyHhMm(el('projDeadlineInput').value);
+        const initTaskTitle = el('projInitTaskInput').value.trim() || 'Project kickoff';
+
+        if (isPersonalMode()) {
+          const store = appData.personalStore;
+          const exists = (store.projectsMeta || []).some(m => normalizeKey(m.projectName) === normalizeKey(projectName));
+          if (!exists) {
+            store.projectsMeta.push({
+              projectName,
+              projectOwner: ownersStr,
+              deadline: deadlineFormatted,
+              priority: 'Medium',
+              status: 'Not Started'
+            });
+          }
+          store.tasks.unshift({
+            taskId: 'PTASK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            projectName,
+            taskName: initTaskTitle,
+            subtaskName: '',
+            assigneeName: ownersStr,
+            priority: 'Medium',
+            status: 'Not Started',
+            deadline: deadlineFormatted,
+            repeatMode: 'Never',
+            remark: ''
+          });
+          savePersonalStore();
+          el('projectForm').reset();
+          appData.selectedProjOwners = [];
+          el('projOwnerDropdown').classList.remove('open');
+          el('projectFormCard').classList.remove('open');
+          renderWorkspace();
+          showToast('Created personal project (local only)');
+          return;
+        }
 
         const res = await apiPost({
           action: 'createProject',
@@ -1568,12 +1983,12 @@
           project: {
             projectName,
             projectOwner: ownersStr,
-            deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
+            deadline: deadlineFormatted,
             initialTaskName: el('projInitTaskInput').value.trim()
           }
         });
         if (res.ok) {
-          appData.state = res.state;
+          appData.workState = res.state;
           el('projectForm').reset();
           appData.selectedProjOwners = [];
           el('projOwnerDropdown').classList.remove('open');
@@ -1610,27 +2025,82 @@
       setBusyStatus(true, 'Saving task...');
 
       try {
+        const taskPayload = {
+          projectName: chosenProject,
+          taskName: el('taskNameInput').value.trim(),
+          subtasks: subtasks,
+          assigneeName: el('assigneeSelect').value,
+          assignedBy: appData.currentEmail,
+          priority: el('prioritySelect').value,
+          status: el('statusSelect').value,
+          deadline: deadlineFormatted,
+          repeatMode: repeatMode,
+          repeatInterval: Number(el('repeatIntervalInput').value) || 1,
+          repeatUnit: el('repeatUnitSelect').value,
+          remark: el('remarkInput').value.trim()
+        };
+
+        if (isPersonalMode()) {
+          const store = appData.personalStore;
+          if (chosenProject && !(store.projectsMeta || []).some(m => normalizeKey(m.projectName) === normalizeKey(chosenProject))) {
+            store.projectsMeta.push({
+              projectName: chosenProject,
+              projectOwner: taskPayload.assigneeName || getLoggedInMemberName(),
+              deadline: deadlineFormatted,
+              priority: taskPayload.priority,
+              status: taskPayload.status
+            });
+          }
+          const baseId = 'PTASK_' + Date.now();
+          store.tasks.unshift({
+            taskId: baseId,
+            projectName: chosenProject,
+            taskName: taskPayload.taskName,
+            subtaskName: '',
+            assigneeName: taskPayload.assigneeName,
+            priority: taskPayload.priority,
+            status: taskPayload.status,
+            deadline: deadlineFormatted,
+            repeatMode,
+            repeatInterval: taskPayload.repeatInterval,
+            repeatUnit: taskPayload.repeatUnit,
+            remark: taskPayload.remark
+          });
+          subtasks.forEach((sub, idx) => {
+            store.tasks.splice(1 + idx, 0, {
+              taskId: `${baseId}_SUB_${idx + 1}`,
+              projectName: chosenProject,
+              taskName: taskPayload.taskName,
+              subtaskName: sub,
+              assigneeName: taskPayload.assigneeName,
+              priority: taskPayload.priority,
+              status: taskPayload.status,
+              deadline: deadlineFormatted,
+              repeatMode: 'Never',
+              remark: taskPayload.remark
+            });
+          });
+          savePersonalStore();
+          el('taskForm').reset();
+          el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
+          initSelectors();
+          populateMemberSelects();
+          syncCustomProjectInput();
+          syncRepeatMenuVisibility();
+          el('taskFormCard').classList.remove('open');
+          renderWorkspace();
+          showToast('Saved personal task (local only)');
+          return;
+        }
+
         const res = await apiPost({
           action: 'createTask',
           actorEmail: appData.currentEmail,
-          task: {
-            projectName: chosenProject,
-            taskName: el('taskNameInput').value.trim(),
-            subtasks: subtasks,
-            assigneeName: el('assigneeSelect').value,
-            assignedBy: appData.currentEmail,
-            priority: el('prioritySelect').value,
-            status: el('statusSelect').value,
-            deadline: deadlineFormatted,
-            repeatMode: repeatMode,
-            repeatInterval: Number(el('repeatIntervalInput').value) || 1,
-            repeatUnit: el('repeatUnitSelect').value,
-            remark: el('remarkInput').value.trim()
-          }
+          task: taskPayload
         });
 
         if (res.ok) {
-          appData.state = res.state;
+          appData.workState = res.state;
           el('taskForm').reset();
           el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
           initSelectors();
@@ -1660,7 +2130,8 @@
 
       if (savedEmail && res.ok && res.state) {
         appData.currentEmail = savedEmail;
-        appData.state = res.state;
+        appData.workState = res.state;
+        appData.personalStore = loadPersonalStore(savedEmail);
         renderWorkspace();
       } else {
         showAuthView('');

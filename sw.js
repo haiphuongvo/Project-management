@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pms-task-hub-v1';
+const CACHE_NAME = 'pms-task-hub-v2';
 const ASSETS = ['./', './index.html'];
 
 self.addEventListener('install', (event) => {
