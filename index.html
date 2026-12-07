@@ -704,9 +704,9 @@
     .due-tag-chip {
       font-size: 11px;
       font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: var(--danger-soft);
+      padding: 0 2px;
+      border-radius: 0;
+      background: transparent;
       color: var(--danger);
     }
     .repeat-tag-chip {
@@ -1327,13 +1327,39 @@
     }
 
     function getTeamMembersCombined() {
-      const stateMembers = (appData.state && appData.state.members) || [];
       const merged = [...TEAM_MEMBER_LIST];
-      stateMembers.forEach(m => {
-        if (!m || !m.name) return;
-        const exists = merged.some(item => normalizeKey(item.name) === normalizeKey(m.name));
-        if (!exists) merged.push(m);
+      const addMember = (m) => {
+        if (!m) return;
+        const name = typeof m === 'string' ? m.trim() : String(m.name || '').trim();
+        if (!name) return;
+        if (name.includes('@')) return;
+        const exists = merged.some(item => normalizeKey(item.name) === normalizeKey(name));
+        if (!exists) {
+          merged.push(typeof m === 'string' ? { name, email: '', role: '' } : { ...m, name });
+        }
+      };
+
+      const st = appData.state || {};
+      const stateMembers = Array.isArray(st.members) ? st.members : [];
+      stateMembers.forEach(addMember);
+
+      const refMembers = Array.isArray(appData.refs && appData.refs.members) ? appData.refs.members : [];
+      refMembers.forEach(addMember);
+
+      (st.tasks || []).forEach(t => {
+        if (t && t.assigneeName) addMember(t.assigneeName);
+        if (t && t.projectOwner) {
+          String(t.projectOwner).split(',').forEach(part => addMember(part.trim()));
+        }
       });
+
+      const projects = (st.dashboard && st.dashboard.projects) || [];
+      projects.forEach(p => {
+        if (p && p.projectOwner) {
+          String(p.projectOwner).split(',').forEach(part => addMember(part.trim()));
+        }
+      });
+
       return merged;
     }
 
@@ -2336,6 +2362,9 @@
       const res = await apiGet({ action: 'bootstrap', email: savedEmail });
       if (res.ok && res.refs) {
         appData.refs = { ...appData.refs, ...res.refs };
+      }
+      if (res.ok && Array.isArray(res.members)) {
+        appData.refs.members = res.members;
       }
       initSelectors();
 
