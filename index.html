@@ -55,7 +55,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.4;
-      padding-bottom: 48px;
+      padding-bottom: 84px;
     }
 
     .container {
@@ -262,20 +262,37 @@
     .kpi.accent .val { color: var(--accent); }
 
     .action-launchers {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-bottom: 12px;
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 45;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      width: auto;
+      max-width: calc(100vw - 24px);
+      margin-bottom: 0;
     }
 
     .launcher-btn {
-      padding: 11px 14px;
-      font-size: 14px;
-      border-radius: var(--radius);
-      display: flex;
+      padding: 6px 12px;
+      font-size: 12px;
+      line-height: 1.2;
+      border-radius: 999px;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 4px;
+      height: 32px;
     }
 
     .card {
@@ -501,7 +518,7 @@
 
     .toast {
       position: fixed;
-      bottom: 16px;
+      bottom: 62px;
       right: 16px;
       background: var(--text);
       color: var(--bg);
@@ -555,14 +572,9 @@
       <div class="kpi-grid" id="dashboardKpiGrid"></div>
     </div>
 
-    <div class="action-launchers">
-      <button id="toggleCreateProjectBtn" type="button" class="primary launcher-btn">+ Create Project</button>
-      <button id="toggleCreateTaskBtn" type="button" class="primary launcher-btn">+ New Task</button>
-    </div>
-
     <div id="projectFormCard" class="card collapsible-panel">
       <div class="card-header-row">
-        <h2>Create Project</h2>
+        <h2>Add Project</h2>
         <button id="closeProjectFormBtn" type="button" class="sm">✕</button>
       </div>
       <form id="projectForm" class="form-grid">
@@ -594,7 +606,7 @@
 
     <div id="taskFormCard" class="card collapsible-panel">
       <div class="card-header-row">
-        <h2>New Task</h2>
+        <h2>Add Task</h2>
         <button id="closeTaskFormBtn" type="button" class="sm">✕</button>
       </div>
       <form id="taskForm" class="form-grid">
@@ -697,6 +709,11 @@
         </div>
       </div>
       <div id="taskList" class="task-list"></div>
+    </div>
+
+    <div class="action-launchers" role="group" aria-label="Quick actions">
+      <button id="toggleCreateProjectBtn" type="button" class="primary launcher-btn">+ Add Project</button>
+      <button id="toggleCreateTaskBtn" type="button" class="primary launcher-btn">+ Add Task</button>
     </div>
   </div>
 
@@ -1441,14 +1458,20 @@
       const panel = el('projectFormCard');
       const willOpen = !panel.classList.contains('open');
       panel.classList.toggle('open', willOpen);
-      if (willOpen) el('taskFormCard').classList.remove('open');
+      if (willOpen) {
+        el('taskFormCard').classList.remove('open');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     });
 
     el('toggleCreateTaskBtn').addEventListener('click', () => {
       const panel = el('taskFormCard');
       const willOpen = !panel.classList.contains('open');
       panel.classList.toggle('open', willOpen);
-      if (willOpen) el('projectFormCard').classList.remove('open');
+      if (willOpen) {
+        el('projectFormCard').classList.remove('open');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     });
 
     el('closeProjectFormBtn').addEventListener('click', () => el('projectFormCard').classList.remove('open'));
