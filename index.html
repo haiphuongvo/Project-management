@@ -803,6 +803,15 @@
       border-color: var(--accent);
       color: #fff;
     }
+    button.danger-btn {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    button.danger-btn:hover {
+      background: var(--danger);
+      color: #fff;
+    }
     button:disabled { opacity: 0.65; cursor: not-allowed; }
     button.sm { padding: 4px 8px; font-size: 11px; }
 
@@ -1030,7 +1039,11 @@
           </div>
           <div class="field">
             <label>Assignee name</label>
-            <select id="assigneeSelect"></select>
+            <button type="button" id="assigneeTrigger" class="multi-select-trigger">
+              <span id="assigneeLabel">Select assignee(s)</span>
+              <span>Select</span>
+            </button>
+            <div id="assigneeDropdown" class="multi-select-dropdown"></div>
           </div>
           <div class="field full">
             <label>Task name *</label>
@@ -1178,7 +1191,11 @@
         </div>
         <div class="field" id="editAssigneeField">
           <label>Assignee name</label>
-          <select id="editAssigneeSelect"></select>
+          <button type="button" id="editAssigneeTrigger" class="multi-select-trigger">
+            <span id="editAssigneeLabel">Select assignee(s)</span>
+            <span>Select</span>
+          </button>
+          <div id="editAssigneeDropdown" class="multi-select-dropdown"></div>
         </div>
         <div class="field">
           <label>Priority</label>
@@ -1196,9 +1213,12 @@
           <label>Remark</label>
           <input type="text" id="editRemarkInput" />
         </div>
-        <div class="field full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
-          <button id="cancelEditBtn" type="button">Cancel</button>
-          <button type="submit" id="editSaveBtn" class="primary">Save Changes</button>
+        <div class="field full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
+          <button id="editDeleteBtn" type="button" class="danger-btn">Delete</button>
+          <div style="display:flex;gap:8px;">
+            <button id="cancelEditBtn" type="button">Cancel</button>
+            <button type="submit" id="editSaveBtn" class="primary">Save Changes</button>
+          </div>
         </div>
       </form>
     </div>
@@ -1236,6 +1256,8 @@
       searchQuery: '',
       selectedProjOwners: [],
       selectedEditOwners: [],
+      selectedTaskAssignees: [],
+      selectedEditAssignees: [],
       sheetMembers: [],
       editOriginal: null,
       state: null
@@ -1260,6 +1282,65 @@
 
     function normalizeKey(str) {
       return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function isDeletedStatus(status) {
+      const s = normalizeKey(status);
+      return s === 'deleted' || s === 'delted';
+    }
+
+    function getActiveTasksList() {
+      const raw = (appData.state && appData.state.tasks) || [];
+      return raw.filter(t => !isDeletedStatus(t.status));
+    }
+
+    function getActiveProjectsList() {
+      const rawProjects = (appData.state && appData.state.dashboard && appData.state.dashboard.projects) || [];
+      const activeTasks = getActiveTasksList();
+      const tasksByProj = {};
+      activeTasks.forEach(t => {
+        const k = normalizeKey(t.projectName);
+        if (!k) return;
+        if (!tasksByProj[k]) tasksByProj[k] = [];
+        tasksByProj[k].push(t);
+      });
+
+      const seen = new Set();
+      const result = [];
+
+      rawProjects.forEach(p => {
+        const k = normalizeKey(p.projectName);
+        if (!k || isDeletedStatus(p.status)) return;
+        const pTasks = tasksByProj[k] || [];
+        if (pTasks.length === 0 && Number(p.total || 0) > 0) return;
+        seen.add(k);
+        const total = pTasks.length;
+        const completed = pTasks.filter(t => normalizeKey(t.status) === 'completed').length;
+        const pct = total > 0 ? Math.round((completed / total) * 100) : (p.completionPct ?? 0);
+        result.push({
+          ...p,
+          total,
+          completed,
+          completionPct: pct
+        });
+      });
+
+      Object.keys(tasksByProj).forEach(k => {
+        if (seen.has(k)) return;
+        const pTasks = tasksByProj[k];
+        const first = pTasks[0];
+        const total = pTasks.length;
+        const completed = pTasks.filter(t => normalizeKey(t.status) === 'completed').length;
+        result.push({
+          projectName: first.projectName,
+          projectOwner: first.projectOwner || '',
+          total,
+          completed,
+          completionPct: total > 0 ? Math.round((completed / total) * 100) : 0
+        });
+      });
+
+      return result;
     }
 
     function matchOptionCaseInsensitive(items, targetVal) {
@@ -1335,7 +1416,9 @@
         return {
           name,
           email: String(m.email || m.Email || '').trim(),
-          role: String(m.role || m.Role || '').trim()
+          role: String(m.role || m.Role || '').trim(),
+          phone: String(m.phone || m['Phone number'] || '').trim(),
+          zaloUserId: String(m.zaloUserId || m['Zalo User ID'] || '').trim()
         };
       }).filter(Boolean);
     }
@@ -1343,15 +1426,20 @@
     function getTeamMembersCombined() {
       if (appData.sheetMembers.length) return appData.sheetMembers;
       const st = appData.state || {};
-      const fromApi = normalizeMemberList(st.members || (appData.refs && appData.refs.members));
+      const fromApi = normalizeMemberList(st.members || st.teamMembers || (appData.refs && (appData.refs.members || appData.refs.teamMembers)));
       return fromApi.length ? fromApi : TEAM_MEMBER_LIST;
     }
 
     async function loadMembers() {
       if (!appData.currentEmail) return;
       try {
-        const res = await apiGet({ action: 'members', email: appData.currentEmail });
-        const list = normalizeMemberList(res && res.ok ? res.members : []);
+        let res = await apiGet({ action: 'members', email: appData.currentEmail });
+        let rawList = res && res.ok ? (res.members || res.teamMembers) : null;
+        if (!Array.isArray(rawList) || !rawList.length) {
+          res = await apiGet({ action: 'getTeamMembers', email: appData.currentEmail });
+          rawList = res && res.ok ? (res.members || res.teamMembers) : null;
+        }
+        const list = normalizeMemberList(rawList || []);
         if (list.length) {
           appData.sheetMembers = list;
           populateMemberSelects();
@@ -1359,19 +1447,6 @@
       } catch (err) {
         console.warn('Cannot load members', err);
       }
-    }
-
-    function ensureOption(selectEl, value) {
-      if (!value) return;
-      if (!Array.from(selectEl.options).some(o => o.value === value)) {
-        selectEl.add(new Option(value, value));
-      }
-      selectEl.value = value;
-    }
-
-    function getAvailableMemberNames() {
-      const members = getTeamMembersCombined();
-      return members.map(m => m.name).filter(Boolean);
     }
 
     function getLoggedInMemberName() {
@@ -1382,9 +1457,9 @@
       return (matched && matched.name) || userObj.name || appData.currentEmail || '';
     }
 
-    function renderMultiOwnerDropdown(dropdownEl, labelEl, selectedArr, onChangeCallback) {
+    function renderMultiMemberDropdown(dropdownEl, labelEl, selectedArr, placeholderText, onChangeCallback) {
       const members = [...getTeamMembersCombined()];
-      selectedArr.forEach(s => {
+      (selectedArr || []).forEach(s => {
         if (!members.some(m => normalizeKey(m.name) === normalizeKey(s))) members.push({ name: s, role: '' });
       });
       dropdownEl.innerHTML = '';
@@ -1392,53 +1467,78 @@
       members.forEach(member => {
         const name = member.name;
         const roleTag = member.role ? ` (${member.role})` : '';
-        const checked = selectedArr.some(s => s.toLowerCase() === name.toLowerCase());
+        const checked = (selectedArr || []).some(s => normalizeKey(s) === normalizeKey(name));
         const row = document.createElement('label');
         row.className = 'multi-option';
         row.innerHTML = `
-          <input type="checkbox" value="${name}" ${checked ? 'checked' : ''} />
+          <input type="checkbox" value="${String(name).replace(/"/g, '&quot;')}" ${checked ? 'checked' : ''} />
           <span>${name}${roleTag}</span>
         `;
         const cb = row.querySelector('input[type="checkbox"]');
         cb.addEventListener('change', () => {
           const updated = Array.from(dropdownEl.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
           onChangeCallback(updated);
-          updateMultiOwnerLabel(labelEl, updated);
+          updateMultiMemberLabel(labelEl, updated, placeholderText);
         });
         dropdownEl.appendChild(row);
       });
 
-      updateMultiOwnerLabel(labelEl, selectedArr);
+      updateMultiMemberLabel(labelEl, selectedArr, placeholderText);
     }
 
-    function updateMultiOwnerLabel(labelEl, selectedArr) {
+    function updateMultiMemberLabel(labelEl, selectedArr, placeholderText) {
       if (!selectedArr || selectedArr.length === 0) {
-        labelEl.textContent = 'Select owner(s)';
+        labelEl.textContent = placeholderText || 'Select member(s)';
       } else {
         labelEl.textContent = selectedArr.join(', ');
       }
     }
 
     function populateMemberSelects() {
-      const names = getAvailableMemberNames();
       const defaultOwnerName = getLoggedInMemberName();
 
       if (appData.selectedProjOwners.length === 0 && defaultOwnerName) {
         appData.selectedProjOwners = [defaultOwnerName];
       }
+      if (appData.selectedTaskAssignees.length === 0 && defaultOwnerName) {
+        appData.selectedTaskAssignees = [defaultOwnerName];
+      }
 
-      renderMultiOwnerDropdown(
+      renderMultiMemberDropdown(
         el('projOwnerDropdown'),
         el('projOwnerLabel'),
         appData.selectedProjOwners,
+        'Select owner(s)',
         (nextList) => { appData.selectedProjOwners = nextList; }
       );
 
-      const prevAssignee = el('assigneeSelect').value;
-      const prevEditAssignee = el('editAssigneeSelect').value;
-      populateSelect(el('assigneeSelect'), names, prevAssignee || defaultOwnerName, '-- Select assignee --');
-      populateSelect(el('editAssigneeSelect'), names, '', '-- Select assignee --');
-      ensureOption(el('editAssigneeSelect'), prevEditAssignee);
+      renderMultiMemberDropdown(
+        el('assigneeDropdown'),
+        el('assigneeLabel'),
+        appData.selectedTaskAssignees,
+        'Select assignee(s)',
+        (nextList) => { appData.selectedTaskAssignees = nextList; }
+      );
+
+      if (el('editModalBackdrop').classList.contains('open')) {
+        if (el('editModeType').value === 'project') {
+          renderMultiMemberDropdown(
+            el('editOwnerDropdown'),
+            el('editOwnerLabel'),
+            appData.selectedEditOwners,
+            'Select owner(s)',
+            (nextList) => { appData.selectedEditOwners = nextList; }
+          );
+        } else {
+          renderMultiMemberDropdown(
+            el('editAssigneeDropdown'),
+            el('editAssigneeLabel'),
+            appData.selectedEditAssignees,
+            'Select assignee(s)',
+            (nextList) => { appData.selectedEditAssignees = nextList; }
+          );
+        }
+      }
     }
 
     function populateTaskProjectSelect(projects) {
@@ -1482,7 +1582,8 @@
       const prevVal = sel.value || '';
       sel.innerHTML = '<option value="">Active (Hide Completed)</option><option value="__ALL__">All Statuses</option>';
       appData.refs.statuses.forEach(st => {
-        if (String(st).trim().toLowerCase() === 'completed') return;
+        const norm = String(st).trim().toLowerCase();
+        if (norm === 'completed' || norm === 'deleted' || norm === 'delted') return;
         const opt = document.createElement('option');
         opt.value = st;
         opt.textContent = st;
@@ -1496,17 +1597,18 @@
     }
 
     function initSelectors() {
+      const visibleStatuses = (appData.refs.statuses || []).filter(st => !isDeletedStatus(st));
       const defaultPriority = matchOptionCaseInsensitive(appData.refs.priorities, 'Medium') || appData.refs.priorities[0] || 'Medium';
       populateSelect(el('prioritySelect'), appData.refs.priorities, defaultPriority);
-      populateSelect(el('statusSelect'), appData.refs.statuses, 'Not Started');
+      populateSelect(el('statusSelect'), visibleStatuses, 'Not Started');
       populateSelect(el('repeatModeSelect'), appData.refs.repeatModes, 'Never');
       populateSelect(el('repeatUnitSelect'), appData.refs.repeatUnits, 'Day');
 
       populateSelect(el('editPrioritySelect'), appData.refs.priorities, defaultPriority);
-      populateSelect(el('editStatusSelect'), appData.refs.statuses, 'Not Started');
+      populateSelect(el('editStatusSelect'), visibleStatuses, 'Not Started');
 
       populateSelect(el('filterProjectPriority'), appData.refs.priorities, '', 'All Priorities');
-      populateSelect(el('filterProjectStatus'), appData.refs.statuses, '', 'All Statuses');
+      populateSelect(el('filterProjectStatus'), visibleStatuses, '', 'All Statuses');
       populateSelect(el('filterTaskPriority'), appData.refs.priorities, '', 'All Priorities');
       initTaskStatusFilter();
       populateMemberSelects();
@@ -1539,7 +1641,7 @@
     }
 
     function getUnifiedOverviewStats() {
-      const tasks = (appData.state && appData.state.tasks) || [];
+      const tasks = getActiveTasksList();
       const now = new Date();
       const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 
@@ -1672,8 +1774,8 @@
     }
 
     function renderDrawerProjects() {
-      const allProjects = (appData.state && appData.state.dashboard && appData.state.dashboard.projects) || [];
-      const tasks = (appData.state && appData.state.tasks) || [];
+      const allProjects = getActiveProjectsList();
+      const tasks = getActiveTasksList();
       const selectedProj = el('filterProjectSelect').value || '';
       const container = el('drawerProjectList');
 
@@ -1725,7 +1827,7 @@
 
     function getProjectSchedule(p) {
       const key = normalizeKey(p.projectName);
-      let dates = ((appData.state && appData.state.tasks) || [])
+      let dates = getActiveTasksList()
         .filter(t => normalizeKey(t.projectName) === key)
         .map(t => parseTaskDateLocal(t.deadline))
         .filter(Boolean);
@@ -1760,8 +1862,7 @@
       renderStickyDashboard();
       renderSummaryStrip();
 
-      const dash = st.dashboard || {};
-      const allProjects = dash.projects || [];
+      const allProjects = getActiveProjectsList();
       populateTaskProjectSelect(allProjects);
       renderDrawerProjects();
 
@@ -1821,7 +1922,6 @@
     }
 
     function renderTaskList() {
-      const st = appData.state;
       const listEl = el('taskList');
       const rawProj = el('filterProjectSelect').value;
       const selectedProjKey = normalizeKey(rawProj);
@@ -1833,7 +1933,7 @@
       const nowObj = new Date();
       const endToday = new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate(), 23, 59, 59, 999);
 
-      const tasks = (st && st.tasks) ? st.tasks.filter(t => {
+      const tasks = getActiveTasksList().filter(t => {
         const isDone = String(t.status || '').trim().toLowerCase() === 'completed';
         if (selectedSt === '') {
           if (overviewMode !== 'completed' && isDone) return false;
@@ -1863,7 +1963,7 @@
           if (!hay.includes(q)) return false;
         }
         return true;
-      }) : [];
+      });
 
       el('tasksSectionHeading').textContent = `TASKS (${tasks.length})`;
 
@@ -1895,6 +1995,7 @@
                   <span class="proj-tag-chip">${t.projectName || 'General'}</span>
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
+                  ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
                   ${t.deadline ? `<span class="due-tag-chip">Due ${t.deadline}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
@@ -1905,15 +2006,17 @@
       }).join('');
     }
 
-    window.openEditProjectModal = function(encodedProjName) {
+    window.openEditProjectModal = async function(encodedProjName) {
+      await loadMembers();
       const projName = decodeURIComponent(encodedProjName);
-      const projects = (appData.state && appData.state.dashboard && appData.state.dashboard.projects) || [];
+      const projects = getActiveProjectsList();
       const proj = projects.find(p => normalizeKey(p.projectName) === normalizeKey(projName));
       if (!proj) return;
 
       el('editModeType').value = 'project';
       el('editOriginalProjectName').value = proj.projectName;
       el('editModalTitle').textContent = `Edit Project: ${proj.projectName}`;
+      el('editDeleteBtn').textContent = 'Delete Project';
 
       el('editProjectNameInput').value = proj.projectName;
       appData.selectedEditOwners = String(proj.projectOwner || getLoggedInMemberName() || '')
@@ -1921,10 +2024,11 @@
         .map(s => s.trim())
         .filter(Boolean);
 
-      renderMultiOwnerDropdown(
+      renderMultiMemberDropdown(
         el('editOwnerDropdown'),
         el('editOwnerLabel'),
         appData.selectedEditOwners,
+        'Select owner(s)',
         (nextList) => { appData.selectedEditOwners = nextList; }
       );
       el('editOwnerDropdown').classList.remove('open');
@@ -1935,8 +2039,9 @@
       el('editDeadlineInput').value = end
         ? `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`
         : '';
+      const visibleStatuses = (appData.refs.statuses || []).filter(st => !isDeletedStatus(st));
       populateSelect(el('editPrioritySelect'), appData.refs.priorities, '', '-- Keep current --');
-      populateSelect(el('editStatusSelect'), appData.refs.statuses, '', '-- Keep current --');
+      populateSelect(el('editStatusSelect'), visibleStatuses, '', '-- Keep current --');
       appData.editOriginal = {
         name: proj.projectName,
         owners: appData.selectedEditOwners.join(', '),
@@ -1962,14 +2067,16 @@
       el('editSubtaskInputsContainer').appendChild(row);
     }
 
-    window.openEditTaskModal = function(taskId) {
-      const tasks = (appData.state && appData.state.tasks) || [];
+    window.openEditTaskModal = async function(taskId) {
+      await loadMembers();
+      const tasks = getActiveTasksList();
       const t = tasks.find(item => item.taskId === taskId);
       if (!t) return;
 
       el('editModeType').value = 'task';
       el('editTaskIdInput').value = t.taskId;
       el('editModalTitle').textContent = 'Edit Task';
+      el('editDeleteBtn').textContent = 'Delete Task';
 
       el('editProjectNameInput').value = t.projectName || '';
       el('editTaskNameInput').value = t.taskName || '';
@@ -1977,10 +2084,23 @@
       el('editSubtaskInputsContainer').innerHTML = '';
       appendEditSubtaskRow(t.subtaskName || '');
 
-      el('editAssigneeSelect').value = '';
-      ensureOption(el('editAssigneeSelect'), t.assigneeName);
+      appData.selectedEditAssignees = String(t.assigneeName || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      renderMultiMemberDropdown(
+        el('editAssigneeDropdown'),
+        el('editAssigneeLabel'),
+        appData.selectedEditAssignees,
+        'Select assignee(s)',
+        (nextList) => { appData.selectedEditAssignees = nextList; }
+      );
+      el('editAssigneeDropdown').classList.remove('open');
+
+      const visibleStatuses = (appData.refs.statuses || []).filter(st => !isDeletedStatus(st));
       populateSelect(el('editPrioritySelect'), appData.refs.priorities, t.priority || 'Medium');
-      populateSelect(el('editStatusSelect'), appData.refs.statuses, t.status || 'Not Started');
+      populateSelect(el('editStatusSelect'), visibleStatuses, t.status || 'Not Started');
       el('editDeadlineInput').value = toDatetimeLocalValue(t.deadline);
       el('editRemarkInput').value = t.remark || '';
 
@@ -1996,6 +2116,7 @@
     function closeEditModal() {
       el('editModalBackdrop').classList.remove('open');
       el('editOwnerDropdown').classList.remove('open');
+      el('editAssigneeDropdown').classList.remove('open');
     }
 
     el('editAddSubtaskBtn').addEventListener('click', () => appendEditSubtaskRow(''));
@@ -2009,8 +2130,98 @@
       el('projOwnerDropdown').classList.toggle('open');
     });
 
+    el('assigneeTrigger').addEventListener('click', () => {
+      el('assigneeDropdown').classList.toggle('open');
+    });
+
     el('editOwnerTrigger').addEventListener('click', () => {
       el('editOwnerDropdown').classList.toggle('open');
+    });
+
+    el('editAssigneeTrigger').addEventListener('click', () => {
+      el('editAssigneeDropdown').classList.toggle('open');
+    });
+
+    el('editDeleteBtn').addEventListener('click', async () => {
+      const mode = el('editModeType').value;
+      const delBtn = el('editDeleteBtn');
+      const saveBtn = el('editSaveBtn');
+      const prevText = delBtn.textContent;
+
+      if (mode === 'project') {
+        const origName = el('editOriginalProjectName').value;
+        const origKey = normalizeKey(origName);
+        if (!confirm(`Xoá project "${origName}"? Toàn bộ task thuộc project này sẽ chuyển trạng thái thành Deleted.`)) return;
+
+        delBtn.disabled = true;
+        saveBtn.disabled = true;
+        delBtn.textContent = 'Deleting...';
+        setBusyStatus(true, 'Deleting project...');
+
+        try {
+          const matchingTasks = getActiveTasksList().filter(t => normalizeKey(t.projectName) === origKey);
+          for (const item of matchingTasks) {
+            const upd = await apiPost({
+              action: 'updateTask',
+              actorEmail: appData.currentEmail,
+              taskId: item.taskId,
+              patch: { status: 'Deleted' }
+            });
+            if (!upd.ok) throw new Error(upd.error || 'Delete failed');
+          }
+          const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+          if (stRes.ok && stRes.state) appData.state = stRes.state;
+          closeEditModal();
+          renderWorkspace();
+          showToast('Project deleted');
+        } catch (err) {
+          showToast('Error: ' + err.message);
+          setBusyStatus(false);
+        } finally {
+          delBtn.disabled = false;
+          saveBtn.disabled = false;
+          delBtn.textContent = prevText;
+        }
+      } else {
+        const taskId = el('editTaskIdInput').value;
+        const taskTitle = el('editTaskNameInput').value.trim() || taskId;
+        if (!confirm(`Xoá task "${taskTitle}"? Trạng thái sẽ chuyển thành Deleted.`)) return;
+
+        delBtn.disabled = true;
+        saveBtn.disabled = true;
+        delBtn.textContent = 'Deleting...';
+        setBusyStatus(true, 'Deleting task...');
+
+        try {
+          const res = await apiPost({
+            action: 'updateTask',
+            actorEmail: appData.currentEmail,
+            taskId: taskId,
+            patch: { status: 'Deleted' }
+          });
+          if (res.ok) {
+            if (res.state) {
+              appData.state = res.state;
+            } else {
+              const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+              if (stRes.ok && stRes.state) appData.state = stRes.state;
+            }
+            closeEditModal();
+            renderWorkspace();
+            showToast('Task deleted');
+          } else {
+            showToast('Error: ' + (res.error || 'Delete failed'));
+            setBusyStatus(false);
+          }
+        } catch (err) {
+          showToast('Error: ' + err.message);
+          setBusyStatus(false);
+        } finally {
+          delBtn.disabled = false;
+          saveBtn.disabled = false;
+          delBtn.textContent = prevText;
+        }
+      }
     });
 
     el('editForm').addEventListener('submit', async (e) => {
@@ -2033,7 +2244,7 @@
           const newStatus = el('editStatusSelect').value;
           const orig = appData.editOriginal || {};
 
-          const matchingTasks = ((appData.state && appData.state.tasks) || []).filter(
+          const matchingTasks = getActiveTasksList().filter(
             t => normalizeKey(t.projectName) === origKey
           );
 
@@ -2075,6 +2286,7 @@
           const editSubtasks = Array.from(document.querySelectorAll('#editSubtaskInputsContainer .edit-subtask-input'))
             .map(inp => inp.value.trim())
             .filter(Boolean);
+          const editAssigneesStr = appData.selectedEditAssignees.join(', ');
 
           const res = await apiPost({
             action: 'updateTask',
@@ -2085,7 +2297,7 @@
               taskName: el('editTaskNameInput').value.trim(),
               subtaskName: editSubtasks[0] || '',
               subtasks: editSubtasks,
-              assigneeName: el('editAssigneeSelect').value,
+              assigneeName: editAssigneesStr,
               priority: el('editPrioritySelect').value,
               status: newStatus,
               completeDate: newStatus === 'Completed' ? completeStr : undefined,
@@ -2157,22 +2369,24 @@
       el('subtaskInputsContainer').appendChild(row);
     });
 
-    function toggleProjectFormPanel() {
+    async function toggleProjectFormPanel() {
       const panel = el('projectFormCard');
       const willOpen = !panel.classList.contains('open');
       panel.classList.toggle('open', willOpen);
       if (willOpen) {
+        await loadMembers();
         populateMemberSelects();
         el('taskFormCard').classList.remove('open');
         panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
 
-    function toggleTaskFormPanel() {
+    async function toggleTaskFormPanel() {
       const panel = el('taskFormCard');
       const willOpen = !panel.classList.contains('open');
       panel.classList.toggle('open', willOpen);
       if (willOpen) {
+        await loadMembers();
         populateMemberSelects();
         el('projectFormCard').classList.remove('open');
         panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -2224,10 +2438,11 @@
         appData.currentEmail = verifiedEmail;
         appData.state = res.state;
         appData.selectedProjOwners = [];
+        appData.selectedTaskAssignees = [];
         sessionStorage.setItem('pms_verified_email', verifiedEmail);
         el('loginError').style.display = 'none';
+        await loadMembers();
         renderWorkspace();
-        loadMembers();
         showToast('Signed in with Google');
       } catch (err) {
         showAuthView('Sign-in error: ' + err.message);
@@ -2274,6 +2489,7 @@
       appData.state = null;
       appData.sheetMembers = [];
       appData.selectedProjOwners = [];
+      appData.selectedTaskAssignees = [];
       sessionStorage.removeItem('pms_verified_email');
       if (window.google && google.accounts && google.accounts.id) {
         google.accounts.id.disableAutoSelect();
@@ -2356,6 +2572,9 @@
       const subtasks = Array.from(document.querySelectorAll('#subtaskInputsContainer .subtask-input'))
         .map(inp => inp.value.trim())
         .filter(Boolean);
+      const assigneesStr = appData.selectedTaskAssignees.length > 0
+        ? appData.selectedTaskAssignees.join(', ')
+        : getLoggedInMemberName();
 
       const submitBtn = el('taskSubmitBtn');
       const prevText = submitBtn.textContent;
@@ -2371,7 +2590,7 @@
             projectName: chosenProject,
             taskName: el('taskNameInput').value.trim(),
             subtasks: subtasks,
-            assigneeName: el('assigneeSelect').value,
+            assigneeName: assigneesStr,
             assignedBy: appData.currentEmail,
             priority: el('prioritySelect').value,
             status: el('statusSelect').value,
@@ -2386,6 +2605,8 @@
         if (res.ok) {
           appData.state = res.state;
           el('taskForm').reset();
+          appData.selectedTaskAssignees = [];
+          el('assigneeDropdown').classList.remove('open');
           el('subtaskInputsContainer').innerHTML = '<div class="subtask-row"><input type="text" class="subtask-input" placeholder="Subtask title" /></div>';
           initSelectors();
           populateMemberSelects();
@@ -2414,16 +2635,20 @@
       if (res.ok && res.refs) {
         appData.refs = { ...appData.refs, ...res.refs };
       }
-      if (res.ok && Array.isArray(res.members)) {
-        appData.refs.members = res.members;
+      if (res.ok && Array.isArray(res.members || res.teamMembers)) {
+        const initialMembers = normalizeMemberList(res.members || res.teamMembers);
+        if (initialMembers.length) {
+          appData.sheetMembers = initialMembers;
+          appData.refs.members = initialMembers;
+        }
       }
       initSelectors();
 
       if (savedEmail && res.ok && res.state) {
         appData.currentEmail = savedEmail;
         appData.state = res.state;
+        await loadMembers();
         renderWorkspace();
-        loadMembers();
       } else {
         showAuthView('');
       }
