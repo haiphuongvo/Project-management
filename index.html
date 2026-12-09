@@ -1228,6 +1228,8 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxgtuG8COgGwIii0stwQBfV0H8nTdnOyYy78HUbk1zUtBSTjbtpPM6v7GhOnvkWRk8-/exec';
+    // Chỉ dùng để lấy danh sách thành viên mới nhất từ tab "Team member"
+    const MEMBERS_API_URL = 'https://script.google.com/macros/s/AKfycbxSeYR-7GxTgNXtyR1ze5DDOYO8XF6BqegGqsoX5L5pelrgIKHZ2SvLS4r_2ZcygRaSKQ/exec';
     const GOOGLE_CLIENT_ID = '1059955258044-gqdurbpju8c7dto3l8fq3ogisnieeo0k.apps.googleusercontent.com';
 
     // Danh sách dự phòng (theo tab "Team member" ngày 08/12/2026).
@@ -1433,12 +1435,8 @@
     async function loadMembers() {
       if (!appData.currentEmail) return;
       try {
-        let res = await apiGet({ action: 'members', email: appData.currentEmail });
-        let rawList = res && res.ok ? (res.members || res.teamMembers) : null;
-        if (!Array.isArray(rawList) || !rawList.length) {
-          res = await apiGet({ action: 'getTeamMembers', email: appData.currentEmail });
-          rawList = res && res.ok ? (res.members || res.teamMembers) : null;
-        }
+        const res = await (await fetch(`${MEMBERS_API_URL}?action=members`)).json();
+        const rawList = res && res.ok ? (res.members || res.teamMembers) : null;
         const list = normalizeMemberList(rawList || []);
         if (list.length) {
           appData.sheetMembers = list;
