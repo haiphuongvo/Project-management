@@ -146,7 +146,8 @@
     .mobile-menu-btn {
       display: none;
       height: 34px;
-      padding: 0 10px;
+      width: 38px;
+      padding: 0;
       border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -977,7 +978,7 @@
 
     <main class="main-pane">
       <header class="topbar">
-        <button id="openDrawerBtn" type="button" class="mobile-menu-btn">Menu</button>
+        <button id="openDrawerBtn" type="button" class="mobile-menu-btn" aria-label="Open sidebar" title="Open sidebar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
         <div class="topbar-left">
           <div>
             <h1 class="page-title">Dashboard</h1>
@@ -1549,7 +1550,7 @@
       emptyOpt.textContent = '-- Select project --';
       projSelect.appendChild(emptyOpt);
 
-      projects.forEach(p => {
+      projects.filter(p => (p.completionPct ?? 0) < 100).forEach(p => {
         const opt = document.createElement('option');
         opt.value = p.projectName;
         opt.textContent = p.projectName;
@@ -1782,11 +1783,20 @@
         return;
       }
 
-      container.innerHTML = allProjects.map(p => {
-        const activeCount = tasks.filter(
+      const rows = allProjects.map(p => ({
+        p,
+        activeCount: tasks.filter(
           t => normalizeKey(t.projectName) === normalizeKey(p.projectName) &&
                String(t.status || '').trim().toLowerCase() !== 'completed'
-        ).length;
+        ).length
+      })).filter(r => r.activeCount > 0 || normalizeKey(selectedProj) === normalizeKey(r.p.projectName));
+
+      if (!rows.length) {
+        container.innerHTML = '<div class="meta">No projects with open tasks.</div>';
+        return;
+      }
+
+      container.innerHTML = rows.map(({ p, activeCount }) => {
         const isShared = p.projectOwner && String(p.projectOwner).includes(',');
         const isSelected = normalizeKey(selectedProj) === normalizeKey(p.projectName);
         return `
