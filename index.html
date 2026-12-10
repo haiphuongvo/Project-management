@@ -1019,8 +1019,8 @@
             <input type="datetime-local" id="projDeadlineInput" />
           </div>
           <div class="field">
-            <label>Initial task (optional)</label>
-            <input type="text" id="projInitTaskInput" placeholder="Optional initial task name" />
+            <label>Add a task to this project (optional)</label>
+            <input type="text" id="projInitTaskInput" placeholder="Task name (optional)" />
           </div>
           <div class="field full">
             <button type="submit" id="projSubmitBtn" class="primary">Create Project & Sync Sheet</button>
@@ -2680,12 +2680,14 @@
         });
         if (res.ok) {
           appData.state = res.state;
+          const projKey = normalizeKey(projectName);
+          const kickoffTasks = getActiveTasksList().filter(t =>
+            normalizeKey(t.projectName) === projKey &&
+            /^project kickoff:/i.test(String(t.taskName || '').trim())
+          );
+
           if (!initTaskVal) {
-            const createdTasks = getActiveTasksList().filter(t =>
-              normalizeKey(t.projectName) === normalizeKey(projectName) &&
-              /^project kickoff:/i.test(String(t.taskName || '').trim())
-            );
-            for (const item of createdTasks) {
+            for (const item of kickoffTasks) {
               const upd = await apiPost({
                 action: 'updateTask',
                 actorEmail: appData.currentEmail,
@@ -2693,6 +2695,42 @@
                 patch: { taskName: '' }
               });
               if (upd.ok && upd.state) appData.state = upd.state;
+            }
+          } else {
+            const hasExactTask = getActiveTasksList().some(t =>
+              normalizeKey(t.projectName) === projKey &&
+              normalizeKey(t.taskName) === normalizeKey(initTaskVal)
+            );
+            if (kickoffTasks.length > 0) {
+              for (const item of kickoffTasks) {
+                const upd = await apiPost({
+                  action: 'updateTask',
+                  actorEmail: appData.currentEmail,
+                  taskId: item.taskId,
+                  patch: { taskName: initTaskVal }
+                });
+                if (upd.ok && upd.state) appData.state = upd.state;
+              }
+            } else if (!hasExactTask) {
+              const createdInitTask = await apiPost({
+                action: 'createTask',
+                actorEmail: appData.currentEmail,
+                task: {
+                  projectName,
+                  taskName: initTaskVal,
+                  subtasks: [],
+                  assigneeName: ownersStr,
+                  assignedBy: appData.currentEmail,
+                  priority: 'Medium',
+                  status: 'Not Started',
+                  deadline: deadlineVal,
+                  repeatMode: 'Never',
+                  repeatInterval: 1,
+                  repeatUnit: 'Day',
+                  remark: ''
+                }
+              });
+              if (createdInitTask.ok && createdInitTask.state) appData.state = createdInitTask.state;
             }
           }
           el('projectForm').reset();
