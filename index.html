@@ -1510,21 +1510,22 @@
       if (!dtLocalStr) return '';
       const [datePart, timePart] = dtLocalStr.split('T');
       if (!datePart) return '';
-      const [y, m, d] = datePart.split('-');
       const hm = (timePart || '09:00').slice(0, 5);
-      return `${d}/${m}/${y} ${hm}`;
+      return `${datePart} ${hm}`;
+    }
+
+    function formatDisplayDateTime(str) {
+      const dt = parseTaskDateLocal(str);
+      if (!dt) return str || '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
     }
 
     function toDatetimeLocalValue(ddMmYyyyHhMmStr) {
-      if (!ddMmYyyyHhMmStr) return '';
-      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(ddMmYyyyHhMmStr).trim());
-      if (!m) return '';
-      const d = String(m[1]).padStart(2, '0');
-      const mo = String(m[2]).padStart(2, '0');
-      const y = m[3];
-      const h = String(m[4] || '00').padStart(2, '0');
-      const mi = String(m[5] || '00').padStart(2, '0');
-      return `${y}-${mo}-${d}T${h}:${mi}`;
+      const dt = parseTaskDateLocal(ddMmYyyyHhMmStr);
+      if (!dt) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
     }
 
     async function apiGet(paramsObj) {
@@ -1780,7 +1781,20 @@
 
     function parseTaskDateLocal(str) {
       if (!str) return null;
-      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(str).trim());
+      const s = String(str).trim();
+      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(s);
+      if (iso) {
+        return new Date(
+          Number(iso[1]),
+          Number(iso[2]) - 1,
+          Number(iso[3]),
+          Number(iso[4] || 0),
+          Number(iso[5] || 0),
+          0,
+          0
+        );
+      }
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(s);
       if (!m) return null;
       return new Date(
         Number(m[3]),
@@ -2193,7 +2207,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${t.deadline ? `<span class="due-tag-chip ${(() => { const d = parseTaskDateLocal(t.deadline); return (!isDone && d && d.getTime() < Date.now()) ? 'overdue' : ''; })()}">Due ${t.deadline}</span>` : ''}
+                  ${t.deadline ? `<span class="due-tag-chip ${(() => { const d = parseTaskDateLocal(t.deadline); return (!isDone && d && d.getTime() < Date.now()) ? 'overdue' : ''; })()}">Due ${formatDisplayDateTime(t.deadline)}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
@@ -2477,7 +2491,7 @@
               if (newStatus === 'Completed') {
                 const d = new Date();
                 const p2 = (n) => String(n).padStart(2, '0');
-                patch.completeDate = `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+                patch.completeDate = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
               }
             }
             if (!Object.keys(patch).length) continue;
@@ -2522,7 +2536,7 @@
           const taskId = el('editTaskIdInput').value;
           const now = new Date();
           const pad = (n) => String(n).padStart(2, '0');
-          const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          const completeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
           const newStatus = el('editStatusSelect').value;
           const editSubtasks = Array.from(document.querySelectorAll('#editSubtaskInputsContainer .edit-subtask-input'))
             .map(inp => inp.value.trim())
@@ -2572,7 +2586,7 @@
       setBusyStatus(true, 'Saving completed status...');
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
-      const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const completeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
       try {
         const res = await apiPost({
