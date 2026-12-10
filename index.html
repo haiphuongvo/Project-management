@@ -1020,7 +1020,7 @@
           </div>
           <div class="field">
             <label>Initial task (optional)</label>
-            <input type="text" id="projInitTaskInput" placeholder="Default: Project kickoff..." />
+            <input type="text" id="projInitTaskInput" placeholder="Optional initial task name" />
           </div>
           <div class="field full">
             <button type="submit" id="projSubmitBtn" class="primary">Create Project & Sync Sheet</button>
@@ -2671,7 +2671,8 @@
             projectName,
             projectOwner: ownersStr,
             deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
-            initialTaskName: el('projInitTaskInput').value.trim()
+            initialTaskName: el('projInitTaskInput').value.trim(),
+            skipDefaultInitialTask: true
           }
         });
         if (res.ok) {
