@@ -1571,7 +1571,8 @@
       if (dt && !isNaN(dt.getTime())) {
         formattedText = `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
       }
-      const isOverdue = Boolean(dt && !isNaN(dt.getTime()) && !isDone && dt.getTime() < Date.now());
+      const nowMs = Date.now();
+      const isOverdue = Boolean(dt && !isNaN(dt.getTime()) && !isDone && dt.getTime() < nowMs);
       return { text: formattedText, overdue: isOverdue };
     }
 
@@ -1710,17 +1711,34 @@
 
     function parseTaskDateLocal(str) {
       if (!str) return null;
-      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(str).trim());
-      if (!m) return null;
-      return new Date(
-        Number(m[3]),
-        Number(m[2]) - 1,
-        Number(m[1]),
-        Number(m[4] || 0),
-        Number(m[5] || 0),
-        0,
-        0
-      );
+      const s = String(str).trim();
+      let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+      if (m) {
+        return new Date(
+          Number(m[3]),
+          Number(m[2]) - 1,
+          Number(m[1]),
+          Number(m[4] || 0),
+          Number(m[5] || 0),
+          Number(m[6] || 0),
+          0
+        );
+      }
+      // Fallback for ISO strings or date-only strings like YYYY-MM-DD or YYYY-MM-DDTHH:mm
+      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+      if (iso) {
+        return new Date(
+          Number(iso[1]),
+          Number(iso[2]) - 1,
+          Number(iso[3]),
+          Number(iso[4] || 0),
+          Number(iso[5] || 0),
+          Number(iso[6] || 0),
+          0
+        );
+      }
+      const parsed = new Date(s);
+      return isNaN(parsed.getTime()) ? null : parsed;
     }
 
     function isSameCalendarDay(a, b) {
@@ -2701,7 +2719,27 @@
           }
         });
         if (res.ok) {
-          appData.state = res.state;
+          let nextState = res.state;
+          if (!initTaskVal && nextState && Array.isArray(nextState.tasks)) {
+            const projKey = normalizeKey(projectName);
+            const autoKickoffs = nextState.tasks.filter(
+              t => normalizeKey(t.projectName) === projKey &&
+                   /^project kickoff/i.test(String(t.taskName || '').trim())
+            );
+            if (autoKickoffs.length > 0) {
+              for (const kt of autoKickoffs) {
+                await apiPost({
+                  action: 'updateTask',
+                  actorEmail: appData.currentEmail,
+                  taskId: kt.taskId,
+                  patch: { status: 'Deleted' }
+                });
+              }
+              const fresh = await apiGet({ action: 'state', email: appData.currentEmail });
+              if (fresh.ok && fresh.state) nextState = fresh.state;
+            }
+          }
+          appData.state = nextState;
           el('projectForm').reset();
           appData.selectedProjOwners = [];
           el('projOwnerDropdown').classList.remove('open');
