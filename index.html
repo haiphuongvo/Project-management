@@ -713,8 +713,9 @@
       padding: 0 2px;
       border-radius: 0;
       background: transparent;
-      color: var(--danger);
+      color: var(--muted);
     }
+    .due-tag-chip.overdue { color: var(--danger); }
     .repeat-tag-chip {
       font-size: 11px;
       font-weight: 600;
@@ -1140,6 +1141,9 @@
           </select>
           <select id="filterTaskPriority">
             <option value="">All Priorities</option>
+          </select>
+          <select id="filterTaskAssignee">
+            <option value="">All Assignees</option>
           </select>
           <select id="filterTaskStatus">
             <option value="">Active (Hide Completed)</option>
@@ -1720,6 +1724,7 @@
       // Xoá các bộ lọc khác để danh sách khớp đúng con số trên ô
       el('filterProjectSelect').value = '';
       el('filterTaskStatus').value = '';
+      el('filterTaskAssignee').value = '';
       el('filterTaskPriority').value = filterKey === 'urgent'
         ? matchOptionCaseInsensitive(appData.refs.priorities, 'Urgent')
         : '';
@@ -1962,11 +1967,38 @@
       setBusyStatus(false);
     }
 
+    function splitAssignees(str) {
+      return String(str || '').split(/[,;]/).map(s => s.trim()).filter(Boolean);
+    }
+
+    function refreshAssigneeFilter() {
+      const sel = el('filterTaskAssignee');
+      if (!sel) return;
+      const names = [];
+      const add = (n) => { if (n && !names.some(x => normalizeKey(x) === normalizeKey(n))) names.push(n); };
+      getTeamMembersCombined().forEach(m => add(m.name));
+      getActiveTasksList().forEach(t => splitAssignees(t.assigneeName).forEach(add));
+      names.sort((a, b) => a.localeCompare(b, 'vi'));
+      const sig = names.join('|');
+      if (sel.dataset.sig === sig) return;
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">All Assignees</option>';
+      names.forEach(n => {
+        const o = document.createElement('option');
+        o.value = n; o.textContent = n;
+        sel.appendChild(o);
+      });
+      sel.dataset.sig = sig;
+      sel.value = names.some(n => n === prev) ? prev : '';
+    }
+
     function renderTaskList() {
+      refreshAssigneeFilter();
       const listEl = el('taskList');
       const rawProj = el('filterProjectSelect').value;
       const selectedProjKey = normalizeKey(rawProj);
       const selectedPri = el('filterTaskPriority').value;
+      const selectedAssignee = normalizeKey(el('filterTaskAssignee').value);
       const selectedSt = el('filterTaskStatus').value;
       const q = normalizeKey(appData.searchQuery);
 
@@ -1983,6 +2015,7 @@
         }
         if (selectedProjKey && normalizeKey(t.projectName) !== selectedProjKey) return false;
         if (selectedPri && normalizeKey(t.priority) !== normalizeKey(selectedPri)) return false;
+        if (selectedAssignee && !splitAssignees(t.assigneeName).some(n => normalizeKey(n) === selectedAssignee)) return false;
 
         if (overviewMode === 'today') {
           const dt = parseTaskDateLocal(t.deadline);
@@ -2037,7 +2070,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${t.deadline ? `<span class="due-tag-chip">Due ${t.deadline}</span>` : ''}
+                  ${t.deadline ? `<span class="due-tag-chip ${(() => { const d = parseTaskDateLocal(t.deadline); return (!isDone && d && d.getTime() < Date.now()) ? 'overdue' : ''; })()}">Due ${t.deadline}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
@@ -2568,6 +2601,7 @@
       renderTaskList();
     });
     el('filterTaskStatus').addEventListener('change', renderTaskList);
+    el('filterTaskAssignee').addEventListener('change', renderTaskList);
 
     el('logoutBtn').addEventListener('click', () => {
       appData.currentEmail = '';
