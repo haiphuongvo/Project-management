@@ -713,8 +713,9 @@
       padding: 0 2px;
       border-radius: 0;
       background: transparent;
-      color: var(--danger);
+      color: var(--muted);
     }
+    .due-tag-chip.overdue { color: var(--danger); }
     .repeat-tag-chip {
       font-size: 11px;
       font-weight: 600;
@@ -1137,6 +1138,9 @@
         <div class="filter-bar">
           <select id="filterProjectSelect">
             <option value="">All Projects</option>
+          </select>
+          <select id="filterTaskAssignee">
+            <option value="">All Assignees</option>
           </select>
           <select id="filterTaskPriority">
             <option value="">All Priorities</option>
@@ -1719,6 +1723,7 @@
 
       // Xoá các bộ lọc khác để danh sách khớp đúng con số trên ô
       el('filterProjectSelect').value = '';
+      el('filterTaskAssignee').value = '';
       el('filterTaskStatus').value = '';
       el('filterTaskPriority').value = filterKey === 'urgent'
         ? matchOptionCaseInsensitive(appData.refs.priorities, 'Urgent')
@@ -1928,6 +1933,27 @@
       });
       filterProj.value = currentFilterVal;
 
+      const filterAssignee = el('filterTaskAssignee');
+      const currentAssigneeVal = filterAssignee.value;
+      const assigneeMap = new Map();
+      getTeamMembersCombined().forEach(m => {
+        if (m && m.name) assigneeMap.set(normalizeKey(m.name), m.name);
+      });
+      getActiveTasksList().forEach(t => {
+        String(t.assigneeName || '').split(',').map(s => s.trim()).filter(Boolean).forEach(name => {
+          const k = normalizeKey(name);
+          if (!assigneeMap.has(k)) assigneeMap.set(k, name);
+        });
+      });
+      filterAssignee.innerHTML = '<option value="">All Assignees</option>';
+      Array.from(assigneeMap.values()).forEach(name => {
+        const optA = document.createElement('option');
+        optA.value = name;
+        optA.textContent = name;
+        filterAssignee.appendChild(optA);
+      });
+      filterAssignee.value = currentAssigneeVal;
+
       if (visibleProjects.length === 0) {
         projContainer.innerHTML = '<div class="meta">No active projects to display.</div>';
       } else {
@@ -1962,10 +1988,23 @@
       setBusyStatus(false);
     }
 
+    function formatTaskDeadline24h(deadlineStr) {
+      if (!deadlineStr) return '';
+      const dt = parseTaskDateLocal(deadlineStr);
+      if (dt) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      }
+      const m = /^(\d{1,2}\/\d{1,2})(?:\/\d{2,4})?(?:\s+(\d{1,2}:\d{2}))?/.exec(String(deadlineStr).trim());
+      if (m) return m[2] ? `${m[1]} ${m[2]}` : m[1];
+      return String(deadlineStr).trim();
+    }
+
     function renderTaskList() {
       const listEl = el('taskList');
       const rawProj = el('filterProjectSelect').value;
       const selectedProjKey = normalizeKey(rawProj);
+      const selectedAssigneeKey = normalizeKey(el('filterTaskAssignee').value);
       const selectedPri = el('filterTaskPriority').value;
       const selectedSt = el('filterTaskStatus').value;
       const q = normalizeKey(appData.searchQuery);
@@ -1982,6 +2021,10 @@
           if (normalizeKey(t.status) !== normalizeKey(selectedSt)) return false;
         }
         if (selectedProjKey && normalizeKey(t.projectName) !== selectedProjKey) return false;
+        if (selectedAssigneeKey) {
+          const assignees = String(t.assigneeName || '').split(',').map(s => normalizeKey(s)).filter(Boolean);
+          if (!assignees.includes(selectedAssigneeKey)) return false;
+        }
         if (selectedPri && normalizeKey(t.priority) !== normalizeKey(selectedPri)) return false;
 
         if (overviewMode === 'today') {
@@ -2021,6 +2064,9 @@
         const repeatText = (t.repeatMode && t.repeatMode !== 'Never')
           ? (t.repeatMode === 'Custom' && t.repeatInterval ? `Every ${t.repeatInterval} ${t.repeatUnit || 'days'}` : t.repeatMode)
           : '';
+        const dueDt = parseTaskDateLocal(t.deadline);
+        const isTaskOverdue = !isDone && dueDt && dueDt.getTime() < nowObj.getTime();
+        const dueLabel = formatTaskDeadline24h(t.deadline);
 
         return `
           <div class="task-row-card ${isSub ? 'subtask' : ''}" onclick="openEditTaskModal('${t.taskId}')">
@@ -2037,7 +2083,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${t.deadline ? `<span class="due-tag-chip">Due ${t.deadline}</span>` : ''}
+                  ${dueLabel ? `<span class="due-tag-chip ${isTaskOverdue ? 'overdue' : ''}">Due ${dueLabel}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
@@ -2560,6 +2606,7 @@
       renderDrawerProjects();
       renderTaskList();
     });
+    el('filterTaskAssignee').addEventListener('change', renderTaskList);
     el('filterTaskPriority').addEventListener('change', () => {
       if (appData.activeOverviewFilter === 'urgent') {
         appData.activeOverviewFilter = 'dashboard';
