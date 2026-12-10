@@ -2675,43 +2675,20 @@
             projectOwner: ownersStr,
             deadline: deadlineVal,
             initialTaskName: initTaskVal,
+            createInitialTask: Boolean(initTaskVal),
             skipDefaultInitialTask: true
           }
         });
         if (res.ok) {
-          appData.state = res.state;
+          if (res.state) appData.state = res.state;
           const projKey = normalizeKey(projectName);
-          const kickoffTasks = getActiveTasksList().filter(t =>
-            normalizeKey(t.projectName) === projKey &&
-            /^project kickoff:/i.test(String(t.taskName || '').trim())
-          );
 
-          if (!initTaskVal) {
-            for (const item of kickoffTasks) {
-              const upd = await apiPost({
-                action: 'updateTask',
-                actorEmail: appData.currentEmail,
-                taskId: item.taskId,
-                patch: { taskName: '' }
-              });
-              if (upd.ok && upd.state) appData.state = upd.state;
-            }
-          } else {
+          if (initTaskVal) {
             const hasExactTask = getActiveTasksList().some(t =>
               normalizeKey(t.projectName) === projKey &&
               normalizeKey(t.taskName) === normalizeKey(initTaskVal)
             );
-            if (kickoffTasks.length > 0) {
-              for (const item of kickoffTasks) {
-                const upd = await apiPost({
-                  action: 'updateTask',
-                  actorEmail: appData.currentEmail,
-                  taskId: item.taskId,
-                  patch: { taskName: initTaskVal }
-                });
-                if (upd.ok && upd.state) appData.state = upd.state;
-              }
-            } else if (!hasExactTask) {
+            if (!hasExactTask) {
               const createdInitTask = await apiPost({
                 action: 'createTask',
                 actorEmail: appData.currentEmail,
@@ -2733,6 +2710,9 @@
               if (createdInitTask.ok && createdInitTask.state) appData.state = createdInitTask.state;
             }
           }
+
+          const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+          if (stRes.ok && stRes.state) appData.state = stRes.state;
           el('projectForm').reset();
           appData.selectedProjOwners = [];
           el('projOwnerDropdown').classList.remove('open');
