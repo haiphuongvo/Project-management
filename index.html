@@ -713,9 +713,8 @@
       padding: 0 2px;
       border-radius: 0;
       background: transparent;
-      color: var(--muted);
+      color: var(--danger);
     }
-    .due-tag-chip.overdue { color: var(--danger); }
     .repeat-tag-chip {
       font-size: 11px;
       font-weight: 600;
@@ -929,15 +928,6 @@
       z-index: 99;
     }
     .toast.show { display: block; }
-    /* Deadline input: always day/month/year, 24h time */
-    .dt-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    .dt-wrap input.dt-date { width: 128px; flex: 0 0 auto; }
-    .dt-wrap input.dt-time { width: 84px; flex: 0 0 auto; }
-    .dt-wrap .dt-pick { padding: 7px 10px; flex: 0 0 auto; }
-    .dt-wrap .dt-native { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
-    .dt-wrap .dt-hint { flex: 1 1 100%; font-size: 12px; color: var(--muted); min-height: 16px; }
-    .dt-wrap .dt-hint.bad { color: var(--danger); }
-    .dt-wrap input.invalid { border-color: var(--danger); }
   </style>
 </head>
 <body>
@@ -1151,9 +1141,6 @@
           <select id="filterTaskPriority">
             <option value="">All Priorities</option>
           </select>
-          <select id="filterTaskAssignee">
-            <option value="">All Assignees</option>
-          </select>
           <select id="filterTaskStatus">
             <option value="">Active (Hide Completed)</option>
             <option value="__ALL__">All Statuses</option>
@@ -1307,120 +1294,6 @@
 
     const el = (id) => document.getElementById(id);
 
-    // ---- Deadline picker: dd/mm/yyyy + HH:mm (24h), independent of browser/OS locale ----
-    // The original <input type="datetime-local"> stays as the hidden value holder
-    // ('YYYY-MM-DDTHH:mm'), so the rest of the app keeps working unchanged.
-    function enhanceDeadlineInput(id) {
-      const model = document.getElementById(id);
-      if (!model || model.dataset.dtEnhanced) return;
-      model.dataset.dtEnhanced = '1';
-      model.style.display = 'none';
-
-      const valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-      const rawGet = () => valueDesc.get.call(model);
-      const rawSet = (v) => valueDesc.set.call(model, v);
-
-      const wrap = document.createElement('div');
-      wrap.className = 'dt-wrap';
-      wrap.innerHTML =
-        '<input type="text" class="dt-date" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" />' +
-        '<input type="text" class="dt-time" inputmode="numeric" placeholder="HH:mm" maxlength="5" autocomplete="off" />' +
-        '<button type="button" class="dt-pick" title="Pick a date">&#128197;</button>' +
-        '<input type="date" class="dt-native" tabindex="-1" aria-hidden="true" />' +
-        '<div class="dt-hint"></div>';
-      model.insertAdjacentElement('afterend', wrap);
-      const dIn = wrap.querySelector('.dt-date');
-      const tIn = wrap.querySelector('.dt-time');
-      const pick = wrap.querySelector('.dt-pick');
-      const nat = wrap.querySelector('.dt-native');
-      const hint = wrap.querySelector('.dt-hint');
-      const pad = (n) => String(n).padStart(2, '0');
-
-      function realDate(d, m, y) {
-        const dt = new Date(y, m - 1, d);
-        return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? dt : null;
-      }
-      function showHint(dt, hh, mm) {
-        hint.classList.remove('bad');
-        if (!dt) { hint.textContent = ''; return; }
-        const label = dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-        const when = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), hh, mm);
-        hint.textContent = label + ' ' + pad(hh) + ':' + pad(mm) + (when.getTime() < Date.now() ? '  (already in the past)' : '');
-        if (when.getTime() < Date.now()) hint.classList.add('bad');
-      }
-      // model -> visible boxes
-      function renderFromModel() {
-        const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(rawGet() || '');
-        dIn.classList.remove('invalid'); tIn.classList.remove('invalid');
-        if (!m) { dIn.value = ''; tIn.value = ''; nat.value = ''; showHint(null); return; }
-        dIn.value = m[3] + '/' + m[2] + '/' + m[1];
-        tIn.value = (m[4] || '09') + ':' + (m[5] || '00');
-        nat.value = m[1] + '-' + m[2] + '-' + m[3];
-        showHint(realDate(+m[3], +m[2], +m[1]), +(m[4] || 9), +(m[5] || 0));
-      }
-      // visible boxes -> model
-      function commit() {
-        const dm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dIn.value.trim());
-        const tm = /^(\d{1,2}):(\d{2})$/.exec(tIn.value.trim());
-        const prev = rawGet();
-        let next = '';
-        dIn.classList.remove('invalid'); tIn.classList.remove('invalid');
-        if (!dIn.value.trim()) {
-          next = ''; showHint(null);
-        } else if (!dm) {
-          dIn.classList.add('invalid'); showHint(null);
-        } else {
-          const dt = realDate(+dm[1], +dm[2], +dm[3]);
-          const hh = tm ? +tm[1] : 9, mi = tm ? +tm[2] : 0;
-          if (!dt) { dIn.classList.add('invalid'); hint.textContent = 'This date does not exist'; hint.classList.add('bad'); }
-          else if (hh > 23 || mi > 59) { tIn.classList.add('invalid'); hint.textContent = 'Time must be 00:00 - 23:59'; hint.classList.add('bad'); }
-          else {
-            next = dm[3] + '-' + dm[2] + '-' + dm[1] + 'T' + pad(hh) + ':' + pad(mi);
-            nat.value = dm[3] + '-' + dm[2] + '-' + dm[1];
-            showHint(dt, hh, mi);
-          }
-        }
-        if (next !== prev) { rawSet(next); model.dispatchEvent(new Event('change', { bubbles: true })); }
-      }
-      dIn.addEventListener('input', () => {
-        let v = dIn.value.replace(/[^\d]/g, '').slice(0, 8);
-        if (v.length > 4) v = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4);
-        else if (v.length > 2) v = v.slice(0, 2) + '/' + v.slice(2);
-        dIn.value = v;
-        commit();
-      });
-      tIn.addEventListener('input', () => {
-        let v = tIn.value.replace(/[^\d]/g, '').slice(0, 4);
-        if (v.length > 2) v = v.slice(0, 2) + ':' + v.slice(2);
-        tIn.value = v;
-        commit();
-      });
-      tIn.addEventListener('blur', () => {
-        const m = /^(\d{1,2})$/.exec(tIn.value.trim());
-        if (m) { tIn.value = pad(+m[1]) + ':00'; commit(); }
-      });
-      pick.addEventListener('click', () => {
-        if (typeof nat.showPicker === 'function') { try { nat.showPicker(); return; } catch (e) {} }
-        nat.focus(); nat.click();
-      });
-      nat.addEventListener('change', () => {
-        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(nat.value);
-        if (!m) return;
-        dIn.value = m[3] + '/' + m[2] + '/' + m[1];
-        if (!tIn.value.trim()) tIn.value = '09:00';
-        commit();
-      });
-      // programmatic `.value = ...` and form.reset() keep the visible boxes in sync
-      Object.defineProperty(model, 'value', {
-        configurable: true,
-        get() { return rawGet(); },
-        set(v) { rawSet(v); renderFromModel(); }
-      });
-      if (model.form) model.form.addEventListener('reset', () => setTimeout(renderFromModel, 0));
-      renderFromModel();
-    }
-    ['projDeadlineInput', 'deadlineInput', 'editDeadlineInput', 'editNewTaskDeadline'].forEach(enhanceDeadlineInput);
-
     function showToast(msg) {
       const t = el('toast');
       t.textContent = msg;
@@ -1510,22 +1383,21 @@
       if (!dtLocalStr) return '';
       const [datePart, timePart] = dtLocalStr.split('T');
       if (!datePart) return '';
+      const [y, m, d] = datePart.split('-');
       const hm = (timePart || '09:00').slice(0, 5);
-      return `${datePart} ${hm}`;
-    }
-
-    function formatDisplayDateTime(str) {
-      const dt = parseTaskDateLocal(str);
-      if (!dt) return str || '';
-      const pad = (n) => String(n).padStart(2, '0');
-      return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      return `${d}/${m}/${y} ${hm}`;
     }
 
     function toDatetimeLocalValue(ddMmYyyyHhMmStr) {
-      const dt = parseTaskDateLocal(ddMmYyyyHhMmStr);
-      if (!dt) return '';
-      const pad = (n) => String(n).padStart(2, '0');
-      return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      if (!ddMmYyyyHhMmStr) return '';
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(ddMmYyyyHhMmStr).trim());
+      if (!m) return '';
+      const d = String(m[1]).padStart(2, '0');
+      const mo = String(m[2]).padStart(2, '0');
+      const y = m[3];
+      const h = String(m[4] || '00').padStart(2, '0');
+      const mi = String(m[5] || '00').padStart(2, '0');
+      return `${y}-${mo}-${d}T${h}:${mi}`;
     }
 
     async function apiGet(paramsObj) {
@@ -1781,20 +1653,7 @@
 
     function parseTaskDateLocal(str) {
       if (!str) return null;
-      const s = String(str).trim();
-      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(s);
-      if (iso) {
-        return new Date(
-          Number(iso[1]),
-          Number(iso[2]) - 1,
-          Number(iso[3]),
-          Number(iso[4] || 0),
-          Number(iso[5] || 0),
-          0,
-          0
-        );
-      }
-      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(s);
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(str).trim());
       if (!m) return null;
       return new Date(
         Number(m[3]),
@@ -1861,7 +1720,6 @@
       // Xoá các bộ lọc khác để danh sách khớp đúng con số trên ô
       el('filterProjectSelect').value = '';
       el('filterTaskStatus').value = '';
-      el('filterTaskAssignee').value = '';
       el('filterTaskPriority').value = filterKey === 'urgent'
         ? matchOptionCaseInsensitive(appData.refs.priorities, 'Urgent')
         : '';
@@ -2104,38 +1962,11 @@
       setBusyStatus(false);
     }
 
-    function splitAssignees(str) {
-      return String(str || '').split(/[,;]/).map(s => s.trim()).filter(Boolean);
-    }
-
-    function refreshAssigneeFilter() {
-      const sel = el('filterTaskAssignee');
-      if (!sel) return;
-      const names = [];
-      const add = (n) => { if (n && !names.some(x => normalizeKey(x) === normalizeKey(n))) names.push(n); };
-      getTeamMembersCombined().forEach(m => add(m.name));
-      getActiveTasksList().forEach(t => splitAssignees(t.assigneeName).forEach(add));
-      names.sort((a, b) => a.localeCompare(b, 'vi'));
-      const sig = names.join('|');
-      if (sel.dataset.sig === sig) return;
-      const prev = sel.value;
-      sel.innerHTML = '<option value="">All Assignees</option>';
-      names.forEach(n => {
-        const o = document.createElement('option');
-        o.value = n; o.textContent = n;
-        sel.appendChild(o);
-      });
-      sel.dataset.sig = sig;
-      sel.value = names.some(n => n === prev) ? prev : '';
-    }
-
     function renderTaskList() {
-      refreshAssigneeFilter();
       const listEl = el('taskList');
       const rawProj = el('filterProjectSelect').value;
       const selectedProjKey = normalizeKey(rawProj);
       const selectedPri = el('filterTaskPriority').value;
-      const selectedAssignee = normalizeKey(el('filterTaskAssignee').value);
       const selectedSt = el('filterTaskStatus').value;
       const q = normalizeKey(appData.searchQuery);
 
@@ -2152,7 +1983,6 @@
         }
         if (selectedProjKey && normalizeKey(t.projectName) !== selectedProjKey) return false;
         if (selectedPri && normalizeKey(t.priority) !== normalizeKey(selectedPri)) return false;
-        if (selectedAssignee && !splitAssignees(t.assigneeName).some(n => normalizeKey(n) === selectedAssignee)) return false;
 
         if (overviewMode === 'today') {
           const dt = parseTaskDateLocal(t.deadline);
@@ -2207,7 +2037,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${t.deadline ? `<span class="due-tag-chip ${(() => { const d = parseTaskDateLocal(t.deadline); return (!isDone && d && d.getTime() < Date.now()) ? 'overdue' : ''; })()}">Due ${formatDisplayDateTime(t.deadline)}</span>` : ''}
+                  ${t.deadline ? `<span class="due-tag-chip">Due ${t.deadline}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
@@ -2491,7 +2321,7 @@
               if (newStatus === 'Completed') {
                 const d = new Date();
                 const p2 = (n) => String(n).padStart(2, '0');
-                patch.completeDate = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+                patch.completeDate = `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
               }
             }
             if (!Object.keys(patch).length) continue;
@@ -2536,7 +2366,7 @@
           const taskId = el('editTaskIdInput').value;
           const now = new Date();
           const pad = (n) => String(n).padStart(2, '0');
-          const completeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
           const newStatus = el('editStatusSelect').value;
           const editSubtasks = Array.from(document.querySelectorAll('#editSubtaskInputsContainer .edit-subtask-input'))
             .map(inp => inp.value.trim())
@@ -2586,7 +2416,7 @@
       setBusyStatus(true, 'Saving completed status...');
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
-      const completeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const completeStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
       try {
         const res = await apiPost({
@@ -2738,7 +2568,6 @@
       renderTaskList();
     });
     el('filterTaskStatus').addEventListener('change', renderTaskList);
-    el('filterTaskAssignee').addEventListener('change', renderTaskList);
 
     el('logoutBtn').addEventListener('click', () => {
       appData.currentEmail = '';
