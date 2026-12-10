@@ -793,22 +793,6 @@
     }
     select:focus, input:focus, textarea:focus { border-color: var(--accent); }
 
-    /* Ô chọn ngày giờ: luôn hiện dd/mm/yyyy và 24h, không phụ thuộc ngôn ngữ trình duyệt */
-    .dt24 {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1.3fr;
-      gap: 6px;
-    }
-    .dt24 select { padding: 7px 6px; min-width: 0; }
-    .dt24 .dt-time {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      gap: 6px;
-      align-items: center;
-    }
-    .dt24 .dt-sep { color: var(--muted); font-weight: 700; }
-
     button {
       border: 1px solid var(--border);
       background: var(--surface-2);
@@ -1037,8 +1021,8 @@
             <input type="datetime-local" id="projDeadlineInput" />
           </div>
           <div class="field">
-            <label>Task name</label>
-            <input type="text" id="projInitTaskInput" placeholder="Task name" />
+            <label>Initial task (optional)</label>
+            <input type="text" id="projInitTaskInput" placeholder="Leave blank for 0 tasks" />
           </div>
           <div class="field full">
             <button type="submit" id="projSubmitBtn" class="primary">Create Project & Sync Sheet</button>
@@ -1055,6 +1039,7 @@
           <div class="field">
             <label>Project name</label>
             <select id="taskProjectSelect"></select>
+            <div class="meta">Project completed? Tap Show on "Completed", open the project and add a task there.</div>
             <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
           </div>
           <div class="field">
@@ -1315,109 +1300,6 @@
 
     const el = (id) => document.getElementById(id);
 
-    // Thay ô datetime-local (hiển thị mm/dd, AM/PM tuỳ trình duyệt) bằng các ô chọn
-    // Ngày / Tháng / Năm / Giờ (24h) / Phút. Ô gốc được ẩn đi nhưng .value vẫn trả/nhận
-    // dạng "yyyy-mm-ddTHH:mm" nên các đoạn code khác không phải đổi.
-    function enhanceDateTimeInput(inputEl) {
-      if (!inputEl || inputEl.dataset.dt24) return;
-      inputEl.dataset.dt24 = '1';
-      const pad = (n) => String(n).padStart(2, '0');
-
-      const makeSelect = (label, from, to, padded) => {
-        const s = document.createElement('select');
-        s.setAttribute('aria-label', label);
-        const first = document.createElement('option');
-        first.value = '';
-        first.textContent = label;
-        s.appendChild(first);
-        for (let i = from; i <= to; i++) {
-          const o = document.createElement('option');
-          o.value = String(i);
-          o.textContent = padded ? pad(i) : String(i);
-          s.appendChild(o);
-        }
-        return s;
-      };
-      const ensureYear = (y) => {
-        if (!y || Array.from(selY.options).some(o => o.value === String(y))) return;
-        const o = document.createElement('option');
-        o.value = String(y);
-        o.textContent = String(y);
-        let placed = false;
-        Array.from(selY.options).forEach(opt => {
-          if (!placed && opt.value && Number(opt.value) > y) { selY.insertBefore(o, opt); placed = true; }
-        });
-        if (!placed) selY.appendChild(o);
-      };
-
-      const thisYear = new Date().getFullYear();
-      const selD = makeSelect('Day', 1, 31, true);
-      const selM = makeSelect('Month', 1, 12, true);
-      const selY = makeSelect('Year', thisYear - 1, thisYear + 6, false);
-      const selH = makeSelect('Hour', 0, 23, true);
-      const selI = makeSelect('Min', 0, 59, true);
-
-      const wrap = document.createElement('div');
-      wrap.className = 'dt24';
-      const timeRow = document.createElement('div');
-      timeRow.className = 'dt-time';
-      const sep = document.createElement('span');
-      sep.className = 'dt-sep';
-      sep.textContent = ':';
-      timeRow.append(selH, sep, selI);
-      wrap.append(selD, selM, selY, timeRow);
-      inputEl.style.display = 'none';
-      inputEl.insertAdjacentElement('afterend', wrap);
-
-      const read = () => {
-        const d = Number(selD.value), m = Number(selM.value), y = Number(selY.value);
-        if (!d || !m || !y) return '';
-        const day = Math.min(d, new Date(y, m, 0).getDate());
-        const hh = selH.value === '' ? 9 : Number(selH.value);
-        const mi = selI.value === '' ? 0 : Number(selI.value);
-        return `${y}-${pad(m)}-${pad(day)}T${pad(hh)}:${pad(mi)}`;
-      };
-      const write = (v) => {
-        const mt = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/.exec(String(v || ''));
-        if (!mt) {
-          selD.value = ''; selM.value = ''; selY.value = ''; selH.value = ''; selI.value = '';
-          return;
-        }
-        ensureYear(Number(mt[1]));
-        selY.value = String(Number(mt[1]));
-        selM.value = String(Number(mt[2]));
-        selD.value = String(Number(mt[3]));
-        selH.value = String(Number(mt[4] || 0));
-        selI.value = String(Number(mt[5] || 0));
-      };
-
-      Object.defineProperty(inputEl, 'value', {
-        configurable: true,
-        get: read,
-        set: write
-      });
-
-      const onUserChange = () => {
-        const d = Number(selD.value), m = Number(selM.value), y = Number(selY.value);
-        if (d && m && y) {
-          const maxDay = new Date(y, m, 0).getDate();
-          if (d > maxDay) selD.value = String(maxDay);
-          // Chọn xong ngày mà chưa chọn giờ: tự điền 09:00 để người dùng thấy rõ giờ sẽ lưu
-          if (selH.value === '') selH.value = '9';
-          if (selI.value === '') selI.value = '0';
-        } else if (!selD.value && !selM.value && !selY.value) {
-          selH.value = ''; selI.value = '';
-        }
-        inputEl.dispatchEvent(new Event('change', { bubbles: true }));
-      };
-      [selD, selM, selY, selH, selI].forEach(s => s.addEventListener('change', onUserChange));
-
-      const form = inputEl.closest('form');
-      if (form) form.addEventListener('reset', () => setTimeout(() => write(''), 0));
-    }
-    ['projDeadlineInput', 'deadlineInput', 'editDeadlineInput', 'editNewTaskDeadline']
-      .forEach(id => enhanceDateTimeInput(document.getElementById(id)));
-
     function showToast(msg) {
       const t = el('toast');
       t.textContent = msg;
@@ -1429,9 +1311,7 @@
       if (isBusy) {
         el('syncStatus').textContent = label || 'Saving...';
       } else if (appData.state && appData.state.dashboard) {
-        const gen = appData.state.dashboard.generatedAt;
-        const genDt = gen ? parseTaskDateLocal(gen) : null;
-        el('syncStatus').textContent = `Synced - ${genDt ? formatDdMmHhMm(genDt) : (gen || 'Google Sheets')}`;
+        el('syncStatus').textContent = `Synced - ${appData.state.dashboard.generatedAt || 'Google Sheets'}`;
       }
     }
 
@@ -1513,19 +1393,16 @@
       return `${d}/${m}/${y} ${hm}`;
     }
 
-    // Chuyển deadline (dd/mm/yyyy hh:mm hoặc yyyy-mm-dd hh:mm) sang giá trị cho ô datetime-local.
-    // Dùng chung parseTaskDateLocal nên ngày luôn được đọc theo thứ tự dd/mm, không bị đảo.
-    function toDatetimeLocalValue(rawStr) {
-      const dt = parseTaskDateLocal(rawStr);
-      if (!dt) return '';
-      const p = (n) => String(n).padStart(2, '0');
-      return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}T${p(dt.getHours())}:${p(dt.getMinutes())}`;
-    }
-
-    // Hiển thị thống nhất: dd/mm hh:mm (24h)
-    function formatDdMmHhMm(dt) {
-      const p = (n) => String(n).padStart(2, '0');
-      return `${p(dt.getDate())}/${p(dt.getMonth() + 1)} ${p(dt.getHours())}:${p(dt.getMinutes())}`;
+    function toDatetimeLocalValue(ddMmYyyyHhMmStr) {
+      if (!ddMmYyyyHhMmStr) return '';
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(ddMmYyyyHhMmStr).trim());
+      if (!m) return '';
+      const d = String(m[1]).padStart(2, '0');
+      const mo = String(m[2]).padStart(2, '0');
+      const y = m[3];
+      const h = String(m[4] || '00').padStart(2, '0');
+      const mi = String(m[5] || '00').padStart(2, '0');
+      return `${y}-${mo}-${d}T${h}:${mi}`;
     }
 
     async function apiGet(paramsObj) {
@@ -1689,9 +1566,10 @@
     function formatTaskDeadlineDisplay(rawDeadline, isDone) {
       if (!rawDeadline) return null;
       const dt = parseTaskDateLocal(rawDeadline);
+      const pad = (n) => String(n).padStart(2, '0');
       let formattedText = String(rawDeadline).trim();
       if (dt && !isNaN(dt.getTime())) {
-        formattedText = formatDdMmHhMm(dt);
+        formattedText = `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
       }
       const nowMs = Date.now();
       const isOverdue = Boolean(dt && !isNaN(dt.getTime()) && !isDone && dt.getTime() < nowMs);
@@ -1834,15 +1712,8 @@
     function parseTaskDateLocal(str) {
       if (!str) return null;
       const s = String(str).trim();
-      // Chuỗi ISO có múi giờ (Z hoặc +07:00): để trình duyệt đổi sang giờ địa phương
-      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
-        const tzd = new Date(s);
-        if (!isNaN(tzd.getTime())) return tzd;
-      }
-      // Luôn đọc theo thứ tự ngày/tháng/năm (dd/mm/yyyy), không bao giờ đảo thành mm/dd
       let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
       if (m) {
-        if (Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[1]) < 1 || Number(m[1]) > 31) return null;
         return new Date(
           Number(m[3]),
           Number(m[2]) - 1,
@@ -2252,7 +2123,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${dueInfo ? `<span class="due-tag-chip ${dueInfo.overdue ? 'overdue' : ''}">${dueInfo.text}</span>` : ''}
+                  ${dueInfo ? `<span class="due-tag-chip ${dueInfo.overdue ? 'overdue' : ''}">Due ${dueInfo.text}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
