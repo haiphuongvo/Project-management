@@ -2664,19 +2664,37 @@
           ? appData.selectedProjOwners.join(', ')
           : getLoggedInMemberName();
 
+        const initTaskVal = el('projInitTaskInput').value.trim();
+        const deadlineVal = toDdMmYyyyHhMm(el('projDeadlineInput').value);
+
         const res = await apiPost({
           action: 'createProject',
           actorEmail: appData.currentEmail,
           project: {
             projectName,
             projectOwner: ownersStr,
-            deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
-            initialTaskName: el('projInitTaskInput').value.trim(),
+            deadline: deadlineVal,
+            initialTaskName: initTaskVal,
             skipDefaultInitialTask: true
           }
         });
         if (res.ok) {
           appData.state = res.state;
+          if (!initTaskVal) {
+            const createdTasks = getActiveTasksList().filter(t =>
+              normalizeKey(t.projectName) === normalizeKey(projectName) &&
+              /^project kickoff:/i.test(String(t.taskName || '').trim())
+            );
+            for (const item of createdTasks) {
+              const upd = await apiPost({
+                action: 'updateTask',
+                actorEmail: appData.currentEmail,
+                taskId: item.taskId,
+                patch: { taskName: '' }
+              });
+              if (upd.ok && upd.state) appData.state = upd.state;
+            }
+          }
           el('projectForm').reset();
           appData.selectedProjOwners = [];
           el('projOwnerDropdown').classList.remove('open');
