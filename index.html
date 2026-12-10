@@ -929,6 +929,15 @@
       z-index: 99;
     }
     .toast.show { display: block; }
+    /* Deadline input: always day/month/year, 24h time */
+    .dt-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .dt-wrap input.dt-date { width: 128px; flex: 0 0 auto; }
+    .dt-wrap input.dt-time { width: 84px; flex: 0 0 auto; }
+    .dt-wrap .dt-pick { padding: 7px 10px; flex: 0 0 auto; }
+    .dt-wrap .dt-native { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+    .dt-wrap .dt-hint { flex: 1 1 100%; font-size: 12px; color: var(--muted); min-height: 16px; }
+    .dt-wrap .dt-hint.bad { color: var(--danger); }
+    .dt-wrap input.invalid { border-color: var(--danger); }
   </style>
 </head>
 <body>
@@ -1297,6 +1306,120 @@
     };
 
     const el = (id) => document.getElementById(id);
+
+    // ---- Deadline picker: dd/mm/yyyy + HH:mm (24h), independent of browser/OS locale ----
+    // The original <input type="datetime-local"> stays as the hidden value holder
+    // ('YYYY-MM-DDTHH:mm'), so the rest of the app keeps working unchanged.
+    function enhanceDeadlineInput(id) {
+      const model = document.getElementById(id);
+      if (!model || model.dataset.dtEnhanced) return;
+      model.dataset.dtEnhanced = '1';
+      model.style.display = 'none';
+
+      const valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      const rawGet = () => valueDesc.get.call(model);
+      const rawSet = (v) => valueDesc.set.call(model, v);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'dt-wrap';
+      wrap.innerHTML =
+        '<input type="text" class="dt-date" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" />' +
+        '<input type="text" class="dt-time" inputmode="numeric" placeholder="HH:mm" maxlength="5" autocomplete="off" />' +
+        '<button type="button" class="dt-pick" title="Pick a date">&#128197;</button>' +
+        '<input type="date" class="dt-native" tabindex="-1" aria-hidden="true" />' +
+        '<div class="dt-hint"></div>';
+      model.insertAdjacentElement('afterend', wrap);
+      const dIn = wrap.querySelector('.dt-date');
+      const tIn = wrap.querySelector('.dt-time');
+      const pick = wrap.querySelector('.dt-pick');
+      const nat = wrap.querySelector('.dt-native');
+      const hint = wrap.querySelector('.dt-hint');
+      const pad = (n) => String(n).padStart(2, '0');
+
+      function realDate(d, m, y) {
+        const dt = new Date(y, m - 1, d);
+        return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? dt : null;
+      }
+      function showHint(dt, hh, mm) {
+        hint.classList.remove('bad');
+        if (!dt) { hint.textContent = ''; return; }
+        const label = dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        const when = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), hh, mm);
+        hint.textContent = label + ' ' + pad(hh) + ':' + pad(mm) + (when.getTime() < Date.now() ? '  (already in the past)' : '');
+        if (when.getTime() < Date.now()) hint.classList.add('bad');
+      }
+      // model -> visible boxes
+      function renderFromModel() {
+        const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(rawGet() || '');
+        dIn.classList.remove('invalid'); tIn.classList.remove('invalid');
+        if (!m) { dIn.value = ''; tIn.value = ''; nat.value = ''; showHint(null); return; }
+        dIn.value = m[3] + '/' + m[2] + '/' + m[1];
+        tIn.value = (m[4] || '09') + ':' + (m[5] || '00');
+        nat.value = m[1] + '-' + m[2] + '-' + m[3];
+        showHint(realDate(+m[3], +m[2], +m[1]), +(m[4] || 9), +(m[5] || 0));
+      }
+      // visible boxes -> model
+      function commit() {
+        const dm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dIn.value.trim());
+        const tm = /^(\d{1,2}):(\d{2})$/.exec(tIn.value.trim());
+        const prev = rawGet();
+        let next = '';
+        dIn.classList.remove('invalid'); tIn.classList.remove('invalid');
+        if (!dIn.value.trim()) {
+          next = ''; showHint(null);
+        } else if (!dm) {
+          dIn.classList.add('invalid'); showHint(null);
+        } else {
+          const dt = realDate(+dm[1], +dm[2], +dm[3]);
+          const hh = tm ? +tm[1] : 9, mi = tm ? +tm[2] : 0;
+          if (!dt) { dIn.classList.add('invalid'); hint.textContent = 'This date does not exist'; hint.classList.add('bad'); }
+          else if (hh > 23 || mi > 59) { tIn.classList.add('invalid'); hint.textContent = 'Time must be 00:00 - 23:59'; hint.classList.add('bad'); }
+          else {
+            next = dm[3] + '-' + dm[2] + '-' + dm[1] + 'T' + pad(hh) + ':' + pad(mi);
+            nat.value = dm[3] + '-' + dm[2] + '-' + dm[1];
+            showHint(dt, hh, mi);
+          }
+        }
+        if (next !== prev) { rawSet(next); model.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+      dIn.addEventListener('input', () => {
+        let v = dIn.value.replace(/[^\d]/g, '').slice(0, 8);
+        if (v.length > 4) v = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4);
+        else if (v.length > 2) v = v.slice(0, 2) + '/' + v.slice(2);
+        dIn.value = v;
+        commit();
+      });
+      tIn.addEventListener('input', () => {
+        let v = tIn.value.replace(/[^\d]/g, '').slice(0, 4);
+        if (v.length > 2) v = v.slice(0, 2) + ':' + v.slice(2);
+        tIn.value = v;
+        commit();
+      });
+      tIn.addEventListener('blur', () => {
+        const m = /^(\d{1,2})$/.exec(tIn.value.trim());
+        if (m) { tIn.value = pad(+m[1]) + ':00'; commit(); }
+      });
+      pick.addEventListener('click', () => {
+        if (typeof nat.showPicker === 'function') { try { nat.showPicker(); return; } catch (e) {} }
+        nat.focus(); nat.click();
+      });
+      nat.addEventListener('change', () => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(nat.value);
+        if (!m) return;
+        dIn.value = m[3] + '/' + m[2] + '/' + m[1];
+        if (!tIn.value.trim()) tIn.value = '09:00';
+        commit();
+      });
+      // programmatic `.value = ...` and form.reset() keep the visible boxes in sync
+      Object.defineProperty(model, 'value', {
+        configurable: true,
+        get() { return rawGet(); },
+        set(v) { rawSet(v); renderFromModel(); }
+      });
+      if (model.form) model.form.addEventListener('reset', () => setTimeout(renderFromModel, 0));
+      renderFromModel();
+    }
+    ['projDeadlineInput', 'deadlineInput', 'editDeadlineInput', 'editNewTaskDeadline'].forEach(enhanceDeadlineInput);
 
     function showToast(msg) {
       const t = el('toast');
