@@ -1036,6 +1036,7 @@
           <div class="field">
             <label>Project name</label>
             <select id="taskProjectSelect"></select>
+            <div class="meta">Project completed? Tap Show on "Completed", open the project and add a task there.</div>
             <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
           </div>
           <div class="field">
@@ -1214,6 +1215,30 @@
           <label>Remark</label>
           <input type="text" id="editRemarkInput" />
         </div>
+        <div class="field full" id="editNewTaskField" style="display:none;border-top:1px solid var(--border);padding-top:10px;margin-top:4px;">
+          <label>Add a task to this project (optional)</label>
+          <div class="form-grid">
+            <div class="field full">
+              <input type="text" id="editNewTaskName" placeholder="New task name" />
+            </div>
+            <div class="field">
+              <label>Assignee name</label>
+              <button type="button" id="editNewTaskAssigneeTrigger" class="multi-select-trigger">
+                <span id="editNewTaskAssigneeLabel">Select assignee(s)</span>
+                <span>Select</span>
+              </button>
+              <div id="editNewTaskAssigneeDropdown" class="multi-select-dropdown"></div>
+            </div>
+            <div class="field">
+              <label>Priority</label>
+              <select id="editNewTaskPriority"></select>
+            </div>
+            <div class="field full">
+              <label>Deadline</label>
+              <input type="datetime-local" id="editNewTaskDeadline" />
+            </div>
+          </div>
+        </div>
         <div class="field full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
           <button id="editDeleteBtn" type="button" class="danger-btn">Delete</button>
           <div style="display:flex;gap:8px;">
@@ -1261,6 +1286,7 @@
       selectedEditOwners: [],
       selectedTaskAssignees: [],
       selectedEditAssignees: [],
+      selectedNewTaskAssignees: [],
       sheetMembers: [],
       editOriginal: null,
       state: null
@@ -1521,6 +1547,13 @@
 
       if (el('editModalBackdrop').classList.contains('open')) {
         if (el('editModeType').value === 'project') {
+          renderMultiMemberDropdown(
+            el('editNewTaskAssigneeDropdown'),
+            el('editNewTaskAssigneeLabel'),
+            appData.selectedNewTaskAssignees,
+            'Select assignee(s)',
+            (nextList) => { appData.selectedNewTaskAssignees = nextList; }
+          );
           renderMultiMemberDropdown(
             el('editOwnerDropdown'),
             el('editOwnerLabel'),
@@ -2062,6 +2095,21 @@
       el('editAssigneeField').style.display = 'none';
       el('editRemarkField').style.display = 'none';
 
+      el('editNewTaskName').value = '';
+      el('editNewTaskDeadline').value = '';
+      populateSelect(el('editNewTaskPriority'), appData.refs.priorities, 'Medium');
+      const me = getLoggedInMemberName();
+      appData.selectedNewTaskAssignees = me ? [me] : [];
+      renderMultiMemberDropdown(
+        el('editNewTaskAssigneeDropdown'),
+        el('editNewTaskAssigneeLabel'),
+        appData.selectedNewTaskAssignees,
+        'Select assignee(s)',
+        (nextList) => { appData.selectedNewTaskAssignees = nextList; }
+      );
+      el('editNewTaskAssigneeDropdown').classList.remove('open');
+      el('editNewTaskField').style.display = 'flex';
+
       el('editModalBackdrop').classList.add('open');
     };
 
@@ -2113,6 +2161,7 @@
       el('editRemarkInput').value = t.remark || '';
 
       el('editOwnerField').style.display = 'none';
+      el('editNewTaskField').style.display = 'none';
       el('editTaskNameField').style.display = 'flex';
       el('editSubtaskField').style.display = 'flex';
       el('editAssigneeField').style.display = 'flex';
@@ -2144,6 +2193,10 @@
 
     el('editOwnerTrigger').addEventListener('click', () => {
       el('editOwnerDropdown').classList.toggle('open');
+    });
+
+    el('editNewTaskAssigneeTrigger').addEventListener('click', () => {
+      el('editNewTaskAssigneeDropdown').classList.toggle('open');
     });
 
     el('editAssigneeTrigger').addEventListener('click', () => {
@@ -2280,11 +2333,35 @@
             });
             if (!upd.ok) throw new Error(upd.error || 'Update failed');
           }
+          const newTaskName = el('editNewTaskName').value.trim();
+          if (newTaskName) {
+            const created = await apiPost({
+              action: 'createTask',
+              actorEmail: appData.currentEmail,
+              task: {
+                projectName: newProjName || orig.name,
+                taskName: newTaskName,
+                subtasks: [],
+                assigneeName: appData.selectedNewTaskAssignees.length
+                  ? appData.selectedNewTaskAssignees.join(', ')
+                  : getLoggedInMemberName(),
+                assignedBy: appData.currentEmail,
+                priority: el('editNewTaskPriority').value || 'Medium',
+                status: 'Not Started',
+                deadline: toDdMmYyyyHhMm(el('editNewTaskDeadline').value),
+                repeatMode: 'Never',
+                repeatInterval: 1,
+                repeatUnit: 'Day',
+                remark: ''
+              }
+            });
+            if (!created.ok) throw new Error(created.error || 'Could not add the new task');
+          }
           const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
           if (stRes.ok && stRes.state) appData.state = stRes.state;
           closeEditModal();
           renderWorkspace();
-          showToast('Project updated & synced');
+          showToast(newTaskName ? 'Task added to project' : 'Project updated & synced');
         } else {
           const taskId = el('editTaskIdInput').value;
           const now = new Date();
