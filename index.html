@@ -713,6 +713,9 @@
       padding: 0 2px;
       border-radius: 0;
       background: transparent;
+      color: var(--muted);
+    }
+    .due-tag-chip.overdue {
       color: var(--danger);
     }
     .repeat-tag-chip {
@@ -1019,7 +1022,7 @@
           </div>
           <div class="field">
             <label>Initial task (optional)</label>
-            <input type="text" id="projInitTaskInput" placeholder="Default: Project kickoff..." />
+            <input type="text" id="projInitTaskInput" placeholder="Leave blank for 0 tasks" />
           </div>
           <div class="field full">
             <button type="submit" id="projSubmitBtn" class="primary">Create Project & Sync Sheet</button>
@@ -1036,6 +1039,7 @@
           <div class="field">
             <label>Project name</label>
             <select id="taskProjectSelect"></select>
+            <div class="meta">Project completed? Tap Show on "Completed", open the project and add a task there.</div>
             <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
           </div>
           <div class="field">
@@ -1137,6 +1141,9 @@
           <select id="filterProjectSelect">
             <option value="">All Projects</option>
           </select>
+          <select id="filterTaskAssignee">
+            <option value="">All Assignees</option>
+          </select>
           <select id="filterTaskPriority">
             <option value="">All Priorities</option>
           </select>
@@ -1214,6 +1221,30 @@
           <label>Remark</label>
           <input type="text" id="editRemarkInput" />
         </div>
+        <div class="field full" id="editNewTaskField" style="display:none;border-top:1px solid var(--border);padding-top:10px;margin-top:4px;">
+          <label>Add a task to this project (optional)</label>
+          <div class="form-grid">
+            <div class="field full">
+              <input type="text" id="editNewTaskName" placeholder="New task name" />
+            </div>
+            <div class="field">
+              <label>Assignee name</label>
+              <button type="button" id="editNewTaskAssigneeTrigger" class="multi-select-trigger">
+                <span id="editNewTaskAssigneeLabel">Select assignee(s)</span>
+                <span>Select</span>
+              </button>
+              <div id="editNewTaskAssigneeDropdown" class="multi-select-dropdown"></div>
+            </div>
+            <div class="field">
+              <label>Priority</label>
+              <select id="editNewTaskPriority"></select>
+            </div>
+            <div class="field full">
+              <label>Deadline</label>
+              <input type="datetime-local" id="editNewTaskDeadline" />
+            </div>
+          </div>
+        </div>
         <div class="field full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
           <button id="editDeleteBtn" type="button" class="danger-btn">Delete</button>
           <div style="display:flex;gap:8px;">
@@ -1261,6 +1292,7 @@
       selectedEditOwners: [],
       selectedTaskAssignees: [],
       selectedEditAssignees: [],
+      selectedNewTaskAssignees: [],
       sheetMembers: [],
       editOriginal: null,
       state: null
@@ -1315,11 +1347,10 @@
         const k = normalizeKey(p.projectName);
         if (!k || isDeletedStatus(p.status)) return;
         const pTasks = tasksByProj[k] || [];
-        if (pTasks.length === 0 && Number(p.total || 0) > 0) return;
         seen.add(k);
         const total = pTasks.length;
         const completed = pTasks.filter(t => normalizeKey(t.status) === 'completed').length;
-        const pct = total > 0 ? Math.round((completed / total) * 100) : (p.completionPct ?? 0);
+        const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
         result.push({
           ...p,
           total,
@@ -1493,7 +1524,59 @@
       }
     }
 
+    function populateTaskAssigneeFilter() {
+      const sel = el('filterTaskAssignee');
+      if (!sel) return;
+      const prevVal = sel.value || '';
+      const members = getTeamMembersCombined().map(m => m.name);
+      const taskAssignees = [];
+      getActiveTasksList().forEach(t => {
+        String(t.assigneeName || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+          .forEach(a => taskAssignees.push(a));
+      });
+      const seen = new Set();
+      const combined = [];
+      [...members, ...taskAssignees].forEach(name => {
+        const key = normalizeKey(name);
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          combined.push(name);
+        }
+      });
+
+      sel.innerHTML = '<option value="">All Assignees</option>';
+      combined.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+
+      if (prevVal) {
+        const matched = Array.from(sel.options).find(o => normalizeKey(o.value) === normalizeKey(prevVal));
+        sel.value = matched ? matched.value : '';
+      } else {
+        sel.value = '';
+      }
+    }
+
+    function formatTaskDeadlineDisplay(rawDeadline, isDone) {
+      if (!rawDeadline) return null;
+      const dt = parseTaskDateLocal(rawDeadline);
+      const pad = (n) => String(n).padStart(2, '0');
+      let formattedText = String(rawDeadline).trim();
+      if (dt && !isNaN(dt.getTime())) {
+        formattedText = `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      }
+      const isOverdue = Boolean(dt && !isNaN(dt.getTime()) && !isDone && dt.getTime() < Date.now());
+      return { text: formattedText, overdue: isOverdue };
+    }
+
     function populateMemberSelects() {
+      populateTaskAssigneeFilter();
       const defaultOwnerName = getLoggedInMemberName();
 
       if (appData.selectedProjOwners.length === 0 && defaultOwnerName) {
@@ -1521,6 +1604,13 @@
 
       if (el('editModalBackdrop').classList.contains('open')) {
         if (el('editModeType').value === 'project') {
+          renderMultiMemberDropdown(
+            el('editNewTaskAssigneeDropdown'),
+            el('editNewTaskAssigneeLabel'),
+            appData.selectedNewTaskAssignees,
+            'Select assignee(s)',
+            (nextList) => { appData.selectedNewTaskAssignees = nextList; }
+          );
           renderMultiMemberDropdown(
             el('editOwnerDropdown'),
             el('editOwnerLabel'),
@@ -1686,6 +1776,7 @@
 
       // Xoá các bộ lọc khác để danh sách khớp đúng con số trên ô
       el('filterProjectSelect').value = '';
+      if (el('filterTaskAssignee')) el('filterTaskAssignee').value = '';
       el('filterTaskStatus').value = '';
       el('filterTaskPriority').value = filterKey === 'urgent'
         ? matchOptionCaseInsensitive(appData.refs.priorities, 'Urgent')
@@ -1789,7 +1880,7 @@
           t => normalizeKey(t.projectName) === normalizeKey(p.projectName) &&
                String(t.status || '').trim().toLowerCase() !== 'completed'
         ).length
-      })).filter(r => r.activeCount > 0 || normalizeKey(selectedProj) === normalizeKey(r.p.projectName));
+      })).filter(r => r.activeCount > 0 || normalizeKey(selectedProj) === normalizeKey(r.p.projectName) || r.p.total === 0);
 
       if (!rows.length) {
         container.innerHTML = '<div class="meta">No projects with open tasks.</div>';
@@ -1874,10 +1965,10 @@
       populateTaskProjectSelect(allProjects);
       renderDrawerProjects();
 
-      const completedProjects = allProjects.filter(p => (p.completionPct ?? 0) >= 100);
+      const completedProjects = allProjects.filter(p => (p.completionPct ?? 0) >= 100 && (p.total ?? 0) > 0);
       const visibleProjects = appData.showCompletedProjects
         ? allProjects
-        : allProjects.filter(p => (p.completionPct ?? 0) < 100);
+        : allProjects.filter(p => !((p.completionPct ?? 0) >= 100 && (p.total ?? 0) > 0));
 
       el('completedPillCount').textContent = `Completed (${completedProjects.length})`;
       el('completedPillAction').textContent = appData.showCompletedProjects ? 'Hide' : 'Show';
@@ -1930,9 +2021,11 @@
     }
 
     function renderTaskList() {
+      populateTaskAssigneeFilter();
       const listEl = el('taskList');
       const rawProj = el('filterProjectSelect').value;
       const selectedProjKey = normalizeKey(rawProj);
+      const selectedAssigneeKey = normalizeKey(el('filterTaskAssignee') ? el('filterTaskAssignee').value : '');
       const selectedPri = el('filterTaskPriority').value;
       const selectedSt = el('filterTaskStatus').value;
       const q = normalizeKey(appData.searchQuery);
@@ -1949,6 +2042,13 @@
           if (normalizeKey(t.status) !== normalizeKey(selectedSt)) return false;
         }
         if (selectedProjKey && normalizeKey(t.projectName) !== selectedProjKey) return false;
+        if (selectedAssigneeKey) {
+          const assigneeParts = String(t.assigneeName || '')
+            .split(',')
+            .map(s => normalizeKey(s))
+            .filter(Boolean);
+          if (!assigneeParts.includes(selectedAssigneeKey)) return false;
+        }
         if (selectedPri && normalizeKey(t.priority) !== normalizeKey(selectedPri)) return false;
 
         if (overviewMode === 'today') {
@@ -1988,6 +2088,7 @@
         const repeatText = (t.repeatMode && t.repeatMode !== 'Never')
           ? (t.repeatMode === 'Custom' && t.repeatInterval ? `Every ${t.repeatInterval} ${t.repeatUnit || 'days'}` : t.repeatMode)
           : '';
+        const dueInfo = formatTaskDeadlineDisplay(t.deadline, isDone);
 
         return `
           <div class="task-row-card ${isSub ? 'subtask' : ''}" onclick="openEditTaskModal('${t.taskId}')">
@@ -2004,7 +2105,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${t.deadline ? `<span class="due-tag-chip">Due ${t.deadline}</span>` : ''}
+                  ${dueInfo ? `<span class="due-tag-chip ${dueInfo.overdue ? 'overdue' : ''}">Due ${dueInfo.text}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
@@ -2062,6 +2163,21 @@
       el('editAssigneeField').style.display = 'none';
       el('editRemarkField').style.display = 'none';
 
+      el('editNewTaskName').value = '';
+      el('editNewTaskDeadline').value = '';
+      populateSelect(el('editNewTaskPriority'), appData.refs.priorities, 'Medium');
+      const me = getLoggedInMemberName();
+      appData.selectedNewTaskAssignees = me ? [me] : [];
+      renderMultiMemberDropdown(
+        el('editNewTaskAssigneeDropdown'),
+        el('editNewTaskAssigneeLabel'),
+        appData.selectedNewTaskAssignees,
+        'Select assignee(s)',
+        (nextList) => { appData.selectedNewTaskAssignees = nextList; }
+      );
+      el('editNewTaskAssigneeDropdown').classList.remove('open');
+      el('editNewTaskField').style.display = 'flex';
+
       el('editModalBackdrop').classList.add('open');
     };
 
@@ -2113,6 +2229,7 @@
       el('editRemarkInput').value = t.remark || '';
 
       el('editOwnerField').style.display = 'none';
+      el('editNewTaskField').style.display = 'none';
       el('editTaskNameField').style.display = 'flex';
       el('editSubtaskField').style.display = 'flex';
       el('editAssigneeField').style.display = 'flex';
@@ -2144,6 +2261,10 @@
 
     el('editOwnerTrigger').addEventListener('click', () => {
       el('editOwnerDropdown').classList.toggle('open');
+    });
+
+    el('editNewTaskAssigneeTrigger').addEventListener('click', () => {
+      el('editNewTaskAssigneeDropdown').classList.toggle('open');
     });
 
     el('editAssigneeTrigger').addEventListener('click', () => {
@@ -2280,11 +2401,35 @@
             });
             if (!upd.ok) throw new Error(upd.error || 'Update failed');
           }
+          const newTaskName = el('editNewTaskName').value.trim();
+          if (newTaskName) {
+            const created = await apiPost({
+              action: 'createTask',
+              actorEmail: appData.currentEmail,
+              task: {
+                projectName: newProjName || orig.name,
+                taskName: newTaskName,
+                subtasks: [],
+                assigneeName: appData.selectedNewTaskAssignees.length
+                  ? appData.selectedNewTaskAssignees.join(', ')
+                  : getLoggedInMemberName(),
+                assignedBy: appData.currentEmail,
+                priority: el('editNewTaskPriority').value || 'Medium',
+                status: 'Not Started',
+                deadline: toDdMmYyyyHhMm(el('editNewTaskDeadline').value),
+                repeatMode: 'Never',
+                repeatInterval: 1,
+                repeatUnit: 'Day',
+                remark: ''
+              }
+            });
+            if (!created.ok) throw new Error(created.error || 'Could not add the new task');
+          }
           const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
           if (stRes.ok && stRes.state) appData.state = stRes.state;
           closeEditModal();
           renderWorkspace();
-          showToast('Project updated & synced');
+          showToast(newTaskName ? 'Task added to project' : 'Project updated & synced');
         } else {
           const taskId = el('editTaskIdInput').value;
           const now = new Date();
@@ -2483,6 +2628,9 @@
       renderDrawerProjects();
       renderTaskList();
     });
+    el('filterTaskAssignee').addEventListener('change', () => {
+      renderTaskList();
+    });
     el('filterTaskPriority').addEventListener('change', () => {
       if (appData.activeOverviewFilter === 'urgent') {
         appData.activeOverviewFilter = 'dashboard';
@@ -2539,6 +2687,7 @@
         const ownersStr = appData.selectedProjOwners.length > 0
           ? appData.selectedProjOwners.join(', ')
           : getLoggedInMemberName();
+        const initTaskVal = el('projInitTaskInput').value.trim();
 
         const res = await apiPost({
           action: 'createProject',
@@ -2547,7 +2696,8 @@
             projectName,
             projectOwner: ownersStr,
             deadline: toDdMmYyyyHhMm(el('projDeadlineInput').value),
-            initialTaskName: el('projInitTaskInput').value.trim()
+            initialTaskName: initTaskVal,
+            createInitialTask: Boolean(initTaskVal)
           }
         });
         if (res.ok) {
