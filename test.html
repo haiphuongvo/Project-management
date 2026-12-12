@@ -1216,6 +1216,24 @@
           <label>Deadline</label>
           <input type="datetime-local" id="editDeadlineInput" />
         </div>
+        <div class="field full" id="editRepeatField" style="display:none;">
+          <div id="editRepeatBox" class="repeat-box">
+            <div class="form-grid">
+              <div class="field">
+                <label>Repeat Mode</label>
+                <select id="editRepeatModeSelect"></select>
+              </div>
+              <div class="field" id="editCustomRepeatFields" style="display:none;">
+                <label>Custom Interval & Unit</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="number" id="editRepeatIntervalInput" min="1" value="1" style="width:84px;" />
+                  <select id="editRepeatUnitSelect" style="flex:1;"></select>
+                </div>
+              </div>
+            </div>
+            <div class="meta" style="margin-top:6px;">When marked Completed, a new task is created from Complete date.</div>
+          </div>
+        </div>
         <div class="field full" id="editRemarkField">
           <label>Remark</label>
           <input type="text" id="editRemarkInput" />
@@ -2232,6 +2250,7 @@
       el('editRemarkField').style.display = 'none';
 
       el('editDeadlineInput').removeAttribute('max');
+      el('editRepeatField').style.display = 'none';
       el('editNewTaskName').value = '';
       el('editNewTaskDeadline').value = '';
       syncEditNewTaskDeadlineLimit();
@@ -2297,6 +2316,11 @@
       populateSelect(el('editStatusSelect'), visibleStatuses, t.status || 'Not Started');
       el('editDeadlineInput').value = toDatetimeLocalValue(t.deadline);
       appData.editOriginalTaskDeadline = el('editDeadlineInput').value;
+      populateSelect(el('editRepeatModeSelect'), appData.refs.repeatModes, matchOptionCaseInsensitive(appData.refs.repeatModes, t.repeatMode) || 'Never');
+      populateSelect(el('editRepeatUnitSelect'), appData.refs.repeatUnits, matchOptionCaseInsensitive(appData.refs.repeatUnits, t.repeatUnit) || 'Day');
+      el('editRepeatIntervalInput').value = Number(t.repeatInterval) > 0 ? Number(t.repeatInterval) : 1;
+      el('editRepeatField').style.display = 'flex';
+      syncEditRepeatVisibility();
       applyDeadlineMax(el('editDeadlineInput'), getProjectDeadlineLimit(t.projectName), appData.editOriginalTaskDeadline);
       el('editRemarkInput').value = t.remark || '';
 
@@ -2575,6 +2599,9 @@
               status: newStatus,
               completeDate: newStatus === 'Completed' ? completeStr : undefined,
               deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
+              repeatMode: el('editDeadlineInput').value ? el('editRepeatModeSelect').value : 'Never',
+              repeatInterval: Number(el('editRepeatIntervalInput').value) || 1,
+              repeatUnit: el('editRepeatUnitSelect').value,
               remark: el('editRemarkInput').value.trim()
             }
           });
@@ -2701,6 +2728,18 @@
       }
       el('customRepeatFields').style.display = el('repeatModeSelect').value === 'Custom' ? 'block' : 'none';
     }
+
+    function syncEditRepeatVisibility() {
+      const dl = el('editDeadlineInput');
+      const hasDeadline = Boolean(dl.value) || Boolean(dl.validity && dl.validity.badInput);
+      el('editRepeatBox').classList.toggle('active', hasDeadline);
+      if (!hasDeadline) el('editRepeatModeSelect').value = 'Never';
+      el('editCustomRepeatFields').style.display = el('editRepeatModeSelect').value === 'Custom' ? 'block' : 'none';
+    }
+    ['input', 'change', 'blur'].forEach(evt => el('editDeadlineInput').addEventListener(evt, () => {
+      if (el('editModeType').value === 'task') syncEditRepeatVisibility();
+    }));
+    el('editRepeatModeSelect').addEventListener('change', syncEditRepeatVisibility);
 
     async function handleGoogleCredentialResponse(response) {
       try {
