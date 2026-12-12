@@ -1657,6 +1657,7 @@
         projSelect.value = '';
       }
       syncCustomProjectInput();
+      syncTaskDeadlineLimit();
     }
 
     function syncCustomProjectInput() {
@@ -1945,6 +1946,54 @@
       }
     }
 
+    // ---- Giới hạn deadline task theo deadline project ----
+    function getProjectDeadlineLimit(projectName) {
+      const key = normalizeKey(projectName);
+      if (!key) return null;
+      const projs = (appData.state && appData.state.dashboard && appData.state.dashboard.projects) || [];
+      const p = projs.find(x => normalizeKey(x.projectName) === key && x.deadline);
+      return p ? parseTaskDateLocal(p.deadline) : null;
+    }
+
+    function dayKeyOf(d) {
+      return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    }
+
+    function fmtDayMonthYear(d) {
+      return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
+
+    // limitDate: Date hoặc null. keepValue: giá trị cũ (datetime-local) được giữ nguyên dù vượt giới hạn.
+    function applyDeadlineMax(inputEl, limitDate, keepValue) {
+      if (!limitDate) { inputEl.removeAttribute('max'); return; }
+      let maxVal = `${limitDate.getFullYear()}-${pad2(limitDate.getMonth() + 1)}-${pad2(limitDate.getDate())}T23:59`;
+      if (keepValue && keepValue > maxVal) maxVal = keepValue.slice(0, 10) + 'T23:59';
+      inputEl.max = maxVal;
+    }
+
+    // Trả về chuỗi lỗi (rỗng nếu hợp lệ)
+    function deadlineLimitError(valueLocal, limitDate, originalValue) {
+      if (!valueLocal || !limitDate) return '';
+      if (originalValue && valueLocal === originalValue) return '';
+      const picked = new Date(valueLocal);
+      if (isNaN(picked.getTime())) return '';
+      if (dayKeyOf(picked) > dayKeyOf(limitDate)) {
+        return `Deadline cannot be after the project deadline (${fmtDayMonthYear(limitDate)})`;
+      }
+      return '';
+    }
+
+    function syncTaskDeadlineLimit() {
+      const sel = el('taskProjectSelect').value;
+      const name = sel && sel !== '__NEW_PROJECT__' ? sel : '';
+      applyDeadlineMax(el('deadlineInput'), getProjectDeadlineLimit(name), '');
+    }
+
+    function syncEditNewTaskDeadlineLimit() {
+      const v = el('editDeadlineInput').value;
+      applyDeadlineMax(el('editNewTaskDeadline'), v ? new Date(v) : null, '');
+    }
+
     function getProjectSchedule(p) {
       const key = normalizeKey(p.projectName);
       let dates = getActiveTasksList()
@@ -2182,8 +2231,10 @@
       el('editAssigneeField').style.display = 'none';
       el('editRemarkField').style.display = 'none';
 
+      el('editDeadlineInput').removeAttribute('max');
       el('editNewTaskName').value = '';
       el('editNewTaskDeadline').value = '';
+      syncEditNewTaskDeadlineLimit();
       populateSelect(el('editNewTaskPriority'), appData.refs.priorities, 'Medium');
       const me = getLoggedInMemberName();
       appData.selectedNewTaskAssignees = me ? [me] : [];
@@ -2245,6 +2296,8 @@
       populateSelect(el('editPrioritySelect'), appData.refs.priorities, t.priority || 'Medium');
       populateSelect(el('editStatusSelect'), visibleStatuses, t.status || 'Not Started');
       el('editDeadlineInput').value = toDatetimeLocalValue(t.deadline);
+      appData.editOriginalTaskDeadline = el('editDeadlineInput').value;
+      applyDeadlineMax(el('editDeadlineInput'), getProjectDeadlineLimit(t.projectName), appData.editOriginalTaskDeadline);
       el('editRemarkInput').value = t.remark || '';
 
       el('editOwnerField').style.display = 'none';
@@ -2393,6 +2446,30 @@
       try {
         const mode = el('editModeType').value;
 
+        if (mode === 'task') {
+          const taskLimitErr = deadlineLimitError(
+            el('editDeadlineInput').value,
+            getProjectDeadlineLimit(el('editProjectNameInput').value.trim()),
+            appData.editOriginalTaskDeadline || ''
+          );
+          if (taskLimitErr) {
+            showToast(taskLimitErr);
+            setBusyStatus(false);
+            return;
+          }
+        } else {
+          const newTaskLimitErr = deadlineLimitError(
+            el('editNewTaskDeadline').value,
+            el('editDeadlineInput').value ? new Date(el('editDeadlineInput').value) : null,
+            ''
+          );
+          if (newTaskLimitErr) {
+            showToast(newTaskLimitErr.replace('the project deadline', 'the project deadline above'));
+            setBusyStatus(false);
+            return;
+          }
+        }
+
         if (mode === 'project') {
           const origKey = normalizeKey(el('editOriginalProjectName').value);
           const newProjName = el('editProjectNameInput').value.trim();
@@ -2402,6 +2479,20 @@
           const newStatus = el('editStatusSelect').value;
           const orig = appData.editOriginal || {};
 
+          // Cập nhật project trước (đổi tên/deadline), rồi mới cập nhật các task bên trong
+          const projPatch = {};
+          if (newProjName && newProjName !== orig.name) projPatch.projectName = newProjName;
+          if (newOwner !== orig.owners) projPatch.projectOwner = newOwner;
+          if (rawDeadline && rawDeadline !== orig.deadline) projPatch.deadline = toDdMmYyyyHhMm(rawDeadline);
+          if (Object.keys(projPatch).length) {
+            const pu = await apiPost({
+              action: 'updateProject',
+              actorEmail: appData.currentEmail,
+              projectName: el('editOriginalProjectName').value,
+              patch: projPatch
+            });
+            if (!pu.ok) throw new Error(pu.error || 'Update failed');
+          }
           const matchingTasks = getActiveTasksList().filter(
             t => normalizeKey(t.projectName) === origKey
           );
@@ -2429,19 +2520,6 @@
               patch
             });
             if (!upd.ok) throw new Error(upd.error || 'Update failed');
-          }
-          const projPatch = {};
-          if (newProjName && newProjName !== orig.name) projPatch.projectName = newProjName;
-          if (newOwner !== orig.owners) projPatch.projectOwner = newOwner;
-          if (rawDeadline && rawDeadline !== orig.deadline) projPatch.deadline = toDdMmYyyyHhMm(rawDeadline);
-          if (Object.keys(projPatch).length) {
-            const pu = await apiPost({
-              action: 'updateProject',
-              actorEmail: appData.currentEmail,
-              projectName: el('editOriginalProjectName').value,
-              patch: projPatch
-            });
-            if (!pu.ok) throw new Error(pu.error || 'Update failed');
           }
           const newTaskName = el('editNewTaskName').value.trim();
           if (newTaskName) {
@@ -2606,6 +2684,10 @@
     });
 
     el('taskProjectSelect').addEventListener('change', syncCustomProjectInput);
+    el('taskProjectSelect').addEventListener('change', syncTaskDeadlineLimit);
+    el('editDeadlineInput').addEventListener('change', () => {
+      if (el('editModeType').value === 'project') syncEditNewTaskDeadlineLimit();
+    });
 
     function syncRepeatMenuVisibility() {
       const hasDeadline = Boolean(el('deadlineInput').value);
@@ -2767,6 +2849,13 @@
       const chosenProject = selProj === '__NEW_PROJECT__'
         ? el('taskProjectCustomInput').value.trim()
         : selProj.trim();
+
+      const limitErr = deadlineLimitError(
+        el('deadlineInput').value,
+        selProj && selProj !== '__NEW_PROJECT__' ? getProjectDeadlineLimit(selProj) : null,
+        ''
+      );
+      if (limitErr) { showToast(limitErr); return; }
 
       const deadlineFormatted = toDdMmYyyyHhMm(el('deadlineInput').value);
       const repeatMode = deadlineFormatted ? el('repeatModeSelect').value : 'Never';
