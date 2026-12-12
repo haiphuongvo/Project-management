@@ -2690,7 +2690,8 @@
     });
 
     function syncRepeatMenuVisibility() {
-      const hasDeadline = Boolean(el('deadlineInput').value);
+      const dl = el('deadlineInput');
+      const hasDeadline = Boolean(dl.value) || Boolean(dl.validity && dl.validity.badInput);
       const box = el('repeatBox');
       if (hasDeadline) {
         box.classList.add('active');
@@ -2745,7 +2746,7 @@
     el('closeDrawerBtn').addEventListener('click', () => setDrawerOpen(false));
     el('drawerBackdrop').addEventListener('click', () => setDrawerOpen(false));
 
-    el('deadlineInput').addEventListener('change', syncRepeatMenuVisibility);
+    ['input', 'change', 'blur'].forEach(evt => el('deadlineInput').addEventListener(evt, syncRepeatMenuVisibility));
     el('repeatModeSelect').addEventListener('change', syncRepeatMenuVisibility);
 
     el('filterProjectSelect').addEventListener('change', () => {
