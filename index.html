@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Dashboard" />
-  <title>Dashboard</title>
+  <title>ProjectManagement</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
@@ -1021,8 +1021,8 @@
             <input type="datetime-local" id="projDeadlineInput" />
           </div>
           <div class="field">
-            <label>Initial task (optional)</label>
-            <input type="text" id="projInitTaskInput" placeholder="Leave blank for 0 tasks" />
+            <label>Task name</label>
+            <input type="text" id="projInitTaskInput" />
           </div>
           <div class="field full">
             <button type="submit" id="projSubmitBtn" class="primary">Create Project & Sync Sheet</button>
@@ -1039,7 +1039,6 @@
           <div class="field">
             <label>Project name</label>
             <select id="taskProjectSelect"></select>
-            <div class="meta">Project completed? Tap Show on "Completed", open the project and add a task there.</div>
             <input type="text" id="taskProjectCustomInput" style="display:none;margin-top:4px;" placeholder="Enter new project name" />
           </div>
           <div class="field">
@@ -1217,6 +1216,24 @@
           <label>Deadline</label>
           <input type="datetime-local" id="editDeadlineInput" />
         </div>
+        <div class="field full" id="editRepeatField" style="display:none;">
+          <div id="editRepeatBox" class="repeat-box">
+            <div class="form-grid">
+              <div class="field">
+                <label>Repeat Mode</label>
+                <select id="editRepeatModeSelect"></select>
+              </div>
+              <div class="field" id="editCustomRepeatFields" style="display:none;">
+                <label>Custom Interval & Unit</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="number" id="editRepeatIntervalInput" min="1" value="1" style="width:84px;" />
+                  <select id="editRepeatUnitSelect" style="flex:1;"></select>
+                </div>
+              </div>
+            </div>
+            <div class="meta" style="margin-top:6px;">When marked Completed, a new task is created from Complete date.</div>
+          </div>
+        </div>
         <div class="field full" id="editRemarkField">
           <label>Remark</label>
           <input type="text" id="editRemarkInput" />
@@ -1259,7 +1276,7 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxgtuG8COgGwIii0stwQBfV0H8nTdnOyYy78HUbk1zUtBSTjbtpPM6v7GhOnvkWRk8-/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzCesqsWScQVQmihPDU37jwaa_8Qf7mQAQ8-1u9C1IT7jaJ_J0ov-PeB_W0ks_U5sUtMg/exec';
     // Chỉ dùng để lấy danh sách thành viên mới nhất từ tab "Team member"
     const MEMBERS_API_URL = 'https://script.google.com/macros/s/AKfycbxSeYR-7GxTgNXtyR1ze5DDOYO8XF6BqegGqsoX5L5pelrgIKHZ2SvLS4r_2ZcygRaSKQ/exec';
     const GOOGLE_CLIENT_ID = '1059955258044-gqdurbpju8c7dto3l8fq3ogisnieeo0k.apps.googleusercontent.com';
@@ -1393,17 +1410,17 @@
       return `${d}/${m}/${y} ${hm}`;
     }
 
-    function toDatetimeLocalValue(ddMmYyyyHhMmStr) {
-      if (!ddMmYyyyHhMmStr) return '';
-      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(String(ddMmYyyyHhMmStr).trim());
-      if (!m) return '';
-      const d = String(m[1]).padStart(2, '0');
-      const mo = String(m[2]).padStart(2, '0');
-      const y = m[3];
-      const h = String(m[4] || '00').padStart(2, '0');
-      const mi = String(m[5] || '00').padStart(2, '0');
-      return `${y}-${mo}-${d}T${h}:${mi}`;
+    // Dùng chung parseTaskDateLocal để ô sửa (edit modal) luôn đọc ngày giống hệt phần hiển thị.
+    function toDatetimeLocalValue(rawDeadline) {
+      const dt = parseTaskDateLocal(rawDeadline);
+      if (!dt || isNaN(dt.getTime())) return '';
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}T${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
     }
+
+    // Định dạng hiển thị ngày duy nhất của app: dd/mm và dd/mm HH:mm (24h).
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function fmtDayMonth(d) { return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; }
+    function fmtDayMonthTime(d) { return `${fmtDayMonth(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 
     async function apiGet(paramsObj) {
       const qs = new URLSearchParams(paramsObj).toString();
@@ -1566,10 +1583,9 @@
     function formatTaskDeadlineDisplay(rawDeadline, isDone) {
       if (!rawDeadline) return null;
       const dt = parseTaskDateLocal(rawDeadline);
-      const pad = (n) => String(n).padStart(2, '0');
       let formattedText = String(rawDeadline).trim();
       if (dt && !isNaN(dt.getTime())) {
-        formattedText = `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+        formattedText = fmtDayMonthTime(dt);
       }
       const nowMs = Date.now();
       const isOverdue = Boolean(dt && !isNaN(dt.getTime()) && !isDone && dt.getTime() < nowMs);
@@ -1659,6 +1675,7 @@
         projSelect.value = '';
       }
       syncCustomProjectInput();
+      syncTaskDeadlineLimit();
     }
 
     function syncCustomProjectInput() {
@@ -1714,10 +1731,15 @@
       const s = String(str).trim();
       let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
       if (m) {
+        // Quy ước của app: dd/mm/yyyy. Nếu số thứ hai > 12 thì không thể là tháng,
+        // tức chuỗi đang ở dạng mm/dd/yyyy (Google Sheets locale US) -> hoán lại cho đúng.
+        let day = Number(m[1]);
+        let month = Number(m[2]);
+        if (month > 12 && day <= 12) { const tmp = day; day = month; month = tmp; }
         return new Date(
           Number(m[3]),
-          Number(m[2]) - 1,
-          Number(m[1]),
+          month - 1,
+          day,
           Number(m[4] || 0),
           Number(m[5] || 0),
           Number(m[6] || 0),
@@ -1942,6 +1964,54 @@
       }
     }
 
+    // ---- Giới hạn deadline task theo deadline project ----
+    function getProjectDeadlineLimit(projectName) {
+      const key = normalizeKey(projectName);
+      if (!key) return null;
+      const projs = (appData.state && appData.state.dashboard && appData.state.dashboard.projects) || [];
+      const p = projs.find(x => normalizeKey(x.projectName) === key && x.deadline);
+      return p ? parseTaskDateLocal(p.deadline) : null;
+    }
+
+    function dayKeyOf(d) {
+      return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    }
+
+    function fmtDayMonthYear(d) {
+      return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
+
+    // limitDate: Date hoặc null. keepValue: giá trị cũ (datetime-local) được giữ nguyên dù vượt giới hạn.
+    function applyDeadlineMax(inputEl, limitDate, keepValue) {
+      if (!limitDate) { inputEl.removeAttribute('max'); return; }
+      let maxVal = `${limitDate.getFullYear()}-${pad2(limitDate.getMonth() + 1)}-${pad2(limitDate.getDate())}T23:59`;
+      if (keepValue && keepValue > maxVal) maxVal = keepValue.slice(0, 10) + 'T23:59';
+      inputEl.max = maxVal;
+    }
+
+    // Trả về chuỗi lỗi (rỗng nếu hợp lệ)
+    function deadlineLimitError(valueLocal, limitDate, originalValue) {
+      if (!valueLocal || !limitDate) return '';
+      if (originalValue && valueLocal === originalValue) return '';
+      const picked = new Date(valueLocal);
+      if (isNaN(picked.getTime())) return '';
+      if (dayKeyOf(picked) > dayKeyOf(limitDate)) {
+        return `Deadline cannot be after the project deadline (${fmtDayMonthYear(limitDate)})`;
+      }
+      return '';
+    }
+
+    function syncTaskDeadlineLimit() {
+      const sel = el('taskProjectSelect').value;
+      const name = sel && sel !== '__NEW_PROJECT__' ? sel : '';
+      applyDeadlineMax(el('deadlineInput'), getProjectDeadlineLimit(name), '');
+    }
+
+    function syncEditNewTaskDeadlineLimit() {
+      const v = el('editDeadlineInput').value;
+      applyDeadlineMax(el('editNewTaskDeadline'), v ? new Date(v) : null, '');
+    }
+
     function getProjectSchedule(p) {
       const key = normalizeKey(p.projectName);
       let dates = getActiveTasksList()
@@ -1952,10 +2022,8 @@
       if (!dates.length) return null;
       dates.sort((a, b) => a - b);
       const end = dates[dates.length - 1];
-      const pad = (n) => String(n).padStart(2, '0');
-      const fmt = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
       return {
-        label: `${fmt(dates[0])}-${fmt(end)}`,
+        label: `${fmtDayMonth(dates[0])}-${fmtDayMonth(end)}`,
         end,
         overdue: (p.completionPct ?? 0) < 100 && end.getTime() < Date.now()
       };
@@ -2023,7 +2091,7 @@
                   <span class="proj-pct">${p.completionPct ?? 0}%</span>
                 </div>
                 ${detailLine ? `<div class="proj-desc-line">${detailLine}</div>` : ''}
-                ${schedule ? `<div class="proj-due-line ${schedule.overdue ? 'overdue' : ''}">Due ${schedule.label}</div>` : ''}
+                ${schedule ? `<div class="proj-due-line ${schedule.overdue ? 'overdue' : ''}">${schedule.label}</div>` : ''}
               </div>
               <div class="proj-foot">
                 <div class="proj-count-text">${p.completed ?? 0}/${p.total ?? 0} tasks completed</div>
@@ -2123,7 +2191,7 @@
                   <span class="badge ${t.priority}">${t.priority}</span>
                   <span class="badge ${t.status}">${t.status}</span>
                   ${t.assigneeName ? `<span class="proj-tag-chip">${t.assigneeName}</span>` : ''}
-                  ${dueInfo ? `<span class="due-tag-chip ${dueInfo.overdue ? 'overdue' : ''}">Due ${dueInfo.text}</span>` : ''}
+                  ${dueInfo ? `<span class="due-tag-chip ${dueInfo.overdue ? 'overdue' : ''}">${dueInfo.text}</span>` : ''}
                   ${repeatText ? `<span class="repeat-tag-chip">${repeatText}</span>` : ''}
                 </div>
               </div>
@@ -2181,8 +2249,11 @@
       el('editAssigneeField').style.display = 'none';
       el('editRemarkField').style.display = 'none';
 
+      el('editDeadlineInput').removeAttribute('max');
+      el('editRepeatField').style.display = 'none';
       el('editNewTaskName').value = '';
       el('editNewTaskDeadline').value = '';
+      syncEditNewTaskDeadlineLimit();
       populateSelect(el('editNewTaskPriority'), appData.refs.priorities, 'Medium');
       const me = getLoggedInMemberName();
       appData.selectedNewTaskAssignees = me ? [me] : [];
@@ -2244,6 +2315,13 @@
       populateSelect(el('editPrioritySelect'), appData.refs.priorities, t.priority || 'Medium');
       populateSelect(el('editStatusSelect'), visibleStatuses, t.status || 'Not Started');
       el('editDeadlineInput').value = toDatetimeLocalValue(t.deadline);
+      appData.editOriginalTaskDeadline = el('editDeadlineInput').value;
+      populateSelect(el('editRepeatModeSelect'), appData.refs.repeatModes, matchOptionCaseInsensitive(appData.refs.repeatModes, t.repeatMode) || 'Never');
+      populateSelect(el('editRepeatUnitSelect'), appData.refs.repeatUnits, matchOptionCaseInsensitive(appData.refs.repeatUnits, t.repeatUnit) || 'Day');
+      el('editRepeatIntervalInput').value = Number(t.repeatInterval) > 0 ? Number(t.repeatInterval) : 1;
+      el('editRepeatField').style.display = 'flex';
+      syncEditRepeatVisibility();
+      applyDeadlineMax(el('editDeadlineInput'), getProjectDeadlineLimit(t.projectName), appData.editOriginalTaskDeadline);
       el('editRemarkInput').value = t.remark || '';
 
       el('editOwnerField').style.display = 'none';
@@ -2298,7 +2376,7 @@
       if (mode === 'project') {
         const origName = el('editOriginalProjectName').value;
         const origKey = normalizeKey(origName);
-        if (!confirm(`Xoá project "${origName}"? Toàn bộ task thuộc project này sẽ chuyển trạng thái thành Deleted.`)) return;
+        if (!confirm(`Delete project "${origName}"? All tasks in this project will be marked as Deleted.`)) return;
 
         delBtn.disabled = true;
         saveBtn.disabled = true;
@@ -2316,8 +2394,18 @@
             });
             if (!upd.ok) throw new Error(upd.error || 'Delete failed');
           }
-          const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
-          if (stRes.ok && stRes.state) appData.state = stRes.state;
+          const projDel = await apiPost({
+            action: 'updateProject',
+            actorEmail: appData.currentEmail,
+            projectName: origName,
+            patch: { status: 'Deleted' }
+          });
+          if (!projDel.ok) throw new Error(projDel.error || 'Delete failed');
+          if (projDel.state) appData.state = projDel.state;
+          else {
+            const stRes = await apiGet({ action: 'state', email: appData.currentEmail });
+            if (stRes.ok && stRes.state) appData.state = stRes.state;
+          }
           closeEditModal();
           renderWorkspace();
           showToast('Project deleted');
@@ -2332,7 +2420,7 @@
       } else {
         const taskId = el('editTaskIdInput').value;
         const taskTitle = el('editTaskNameInput').value.trim() || taskId;
-        if (!confirm(`Xoá task "${taskTitle}"? Trạng thái sẽ chuyển thành Deleted.`)) return;
+        if (!confirm(`Delete task "${taskTitle}"? Its status will be changed to Deleted.`)) return;
 
         delBtn.disabled = true;
         saveBtn.disabled = true;
@@ -2382,6 +2470,30 @@
       try {
         const mode = el('editModeType').value;
 
+        if (mode === 'task') {
+          const taskLimitErr = deadlineLimitError(
+            el('editDeadlineInput').value,
+            getProjectDeadlineLimit(el('editProjectNameInput').value.trim()),
+            appData.editOriginalTaskDeadline || ''
+          );
+          if (taskLimitErr) {
+            showToast(taskLimitErr);
+            setBusyStatus(false);
+            return;
+          }
+        } else {
+          const newTaskLimitErr = deadlineLimitError(
+            el('editNewTaskDeadline').value,
+            el('editDeadlineInput').value ? new Date(el('editDeadlineInput').value) : null,
+            ''
+          );
+          if (newTaskLimitErr) {
+            showToast(newTaskLimitErr.replace('the project deadline', 'the project deadline above'));
+            setBusyStatus(false);
+            return;
+          }
+        }
+
         if (mode === 'project') {
           const origKey = normalizeKey(el('editOriginalProjectName').value);
           const newProjName = el('editProjectNameInput').value.trim();
@@ -2391,6 +2503,20 @@
           const newStatus = el('editStatusSelect').value;
           const orig = appData.editOriginal || {};
 
+          // Cập nhật project trước (đổi tên/deadline), rồi mới cập nhật các task bên trong
+          const projPatch = {};
+          if (newProjName && newProjName !== orig.name) projPatch.projectName = newProjName;
+          if (newOwner !== orig.owners) projPatch.projectOwner = newOwner;
+          if (rawDeadline && rawDeadline !== orig.deadline) projPatch.deadline = toDdMmYyyyHhMm(rawDeadline);
+          if (Object.keys(projPatch).length) {
+            const pu = await apiPost({
+              action: 'updateProject',
+              actorEmail: appData.currentEmail,
+              projectName: el('editOriginalProjectName').value,
+              patch: projPatch
+            });
+            if (!pu.ok) throw new Error(pu.error || 'Update failed');
+          }
           const matchingTasks = getActiveTasksList().filter(
             t => normalizeKey(t.projectName) === origKey
           );
@@ -2473,6 +2599,9 @@
               status: newStatus,
               completeDate: newStatus === 'Completed' ? completeStr : undefined,
               deadline: toDdMmYyyyHhMm(el('editDeadlineInput').value),
+              repeatMode: el('editDeadlineInput').value ? el('editRepeatModeSelect').value : 'Never',
+              repeatInterval: Number(el('editRepeatIntervalInput').value) || 1,
+              repeatUnit: el('editRepeatUnitSelect').value,
               remark: el('editRemarkInput').value.trim()
             }
           });
@@ -2582,9 +2711,14 @@
     });
 
     el('taskProjectSelect').addEventListener('change', syncCustomProjectInput);
+    el('taskProjectSelect').addEventListener('change', syncTaskDeadlineLimit);
+    el('editDeadlineInput').addEventListener('change', () => {
+      if (el('editModeType').value === 'project') syncEditNewTaskDeadlineLimit();
+    });
 
     function syncRepeatMenuVisibility() {
-      const hasDeadline = Boolean(el('deadlineInput').value);
+      const dl = el('deadlineInput');
+      const hasDeadline = Boolean(dl.value) || Boolean(dl.validity && dl.validity.badInput);
       const box = el('repeatBox');
       if (hasDeadline) {
         box.classList.add('active');
@@ -2594,6 +2728,18 @@
       }
       el('customRepeatFields').style.display = el('repeatModeSelect').value === 'Custom' ? 'block' : 'none';
     }
+
+    function syncEditRepeatVisibility() {
+      const dl = el('editDeadlineInput');
+      const hasDeadline = Boolean(dl.value) || Boolean(dl.validity && dl.validity.badInput);
+      el('editRepeatBox').classList.toggle('active', hasDeadline);
+      if (!hasDeadline) el('editRepeatModeSelect').value = 'Never';
+      el('editCustomRepeatFields').style.display = el('editRepeatModeSelect').value === 'Custom' ? 'block' : 'none';
+    }
+    ['input', 'change', 'blur'].forEach(evt => el('editDeadlineInput').addEventListener(evt, () => {
+      if (el('editModeType').value === 'task') syncEditRepeatVisibility();
+    }));
+    el('editRepeatModeSelect').addEventListener('change', syncEditRepeatVisibility);
 
     async function handleGoogleCredentialResponse(response) {
       try {
@@ -2639,7 +2785,7 @@
     el('closeDrawerBtn').addEventListener('click', () => setDrawerOpen(false));
     el('drawerBackdrop').addEventListener('click', () => setDrawerOpen(false));
 
-    el('deadlineInput').addEventListener('change', syncRepeatMenuVisibility);
+    ['input', 'change', 'blur'].forEach(evt => el('deadlineInput').addEventListener(evt, syncRepeatMenuVisibility));
     el('repeatModeSelect').addEventListener('change', syncRepeatMenuVisibility);
 
     el('filterProjectSelect').addEventListener('change', () => {
@@ -2719,26 +2865,7 @@
           }
         });
         if (res.ok) {
-          let nextState = res.state;
-          if (!initTaskVal && nextState && Array.isArray(nextState.tasks)) {
-            const projKey = normalizeKey(projectName);
-            const autoKickoffs = nextState.tasks.filter(
-              t => normalizeKey(t.projectName) === projKey &&
-                   /^project kickoff/i.test(String(t.taskName || '').trim())
-            );
-            if (autoKickoffs.length > 0) {
-              for (const kt of autoKickoffs) {
-                await apiPost({
-                  action: 'updateTask',
-                  actorEmail: appData.currentEmail,
-                  taskId: kt.taskId,
-                  patch: { status: 'Deleted' }
-                });
-              }
-              const fresh = await apiGet({ action: 'state', email: appData.currentEmail });
-              if (fresh.ok && fresh.state) nextState = fresh.state;
-            }
-          }
+          const nextState = res.state;
           appData.state = nextState;
           el('projectForm').reset();
           appData.selectedProjOwners = [];
@@ -2762,6 +2889,13 @@
       const chosenProject = selProj === '__NEW_PROJECT__'
         ? el('taskProjectCustomInput').value.trim()
         : selProj.trim();
+
+      const limitErr = deadlineLimitError(
+        el('deadlineInput').value,
+        selProj && selProj !== '__NEW_PROJECT__' ? getProjectDeadlineLimit(selProj) : null,
+        ''
+      );
+      if (limitErr) { showToast(limitErr); return; }
 
       const deadlineFormatted = toDdMmYyyyHhMm(el('deadlineInput').value);
       const repeatMode = deadlineFormatted ? el('repeatModeSelect').value : 'Never';
